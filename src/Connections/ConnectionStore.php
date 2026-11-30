@@ -13,9 +13,23 @@ use Throwable;
  * It lives in a file under storage rather than the cache, which can be cleared
  * out from under a user, and never beside the user's own file, which sites
  * usually commit. Each entry is encrypted with the application key.
+ *
+ * A site whose users are in the database keeps these in a table instead, as
+ * its storage folder is scratch space that does not survive a restart. The
+ * entries are the same encrypted strings either way.
  */
 class ConnectionStore
 {
+    public function __construct(
+        private ConnectionDriver $driver = new ConnectionDriver,
+        private DatabaseConnections $database = new DatabaseConnections,
+    ) {}
+
+    public function usesDatabase(): bool
+    {
+        return $this->driver->usesDatabase();
+    }
+
     public function path(): string
     {
         return storage_path('app/altimiser/connections.json');
@@ -23,11 +37,19 @@ class ConnectionStore
 
     /**
      * @param  array{connection: string, token: string, expires_at: string, account_email: string}  $connection
+     *
+     * @throws ConnectionFailed when the table is missing on a site that keeps connections in the database
      */
     public function put(string $userId, array $connection): void
     {
+        if ($this->usesDatabase()) {
+            $this->database->put($userId, $this->seal($connection), Carbon::parse($connection['expires_at'])->toDateTimeString());
+
+            return;
+        }
+
         $this->modify(function (array $entries) use ($userId, $connection): array {
-            $entries[$userId] = Crypt::encryptString(json_encode($connection, JSON_THROW_ON_ERROR));
+            $entries[$userId] = $this->seal($connection);
 
             return $entries;
         });
@@ -51,6 +73,12 @@ class ConnectionStore
 
     public function forget(string $userId): void
     {
+        if ($this->usesDatabase()) {
+            $this->database->forget($userId);
+
+            return;
+        }
+
         $this->modify(function (array $entries) use ($userId): array {
             unset($entries[$userId]);
 
@@ -58,12 +86,54 @@ class ConnectionStore
         });
     }
 
+    public function databaseTableExists(): bool
+    {
+        return $this->database->exists();
+    }
+
+    /**
+     * Copies the file's live entries into the table, leaving the file alone and
+     * any user who already has a row as they are, so it can be run again.
+     *
+     * @return array{imported: int, existing: int, dropped: int}
+     */
+    public function importFile(): array
+    {
+        $counts = ['imported' => 0, 'existing' => 0, 'dropped' => 0];
+
+        foreach ($this->entries() as $userId => $encrypted) {
+            $connection = $this->open($encrypted);
+
+            if ($connection === null || ! Carbon::parse($connection['expires_at'])->isFuture()) {
+                $counts['dropped']++;
+
+                continue;
+            }
+
+            $stored = $this->database->putIfAbsent(
+                (string) $userId,
+                $encrypted,
+                Carbon::parse($connection['expires_at'])->toDateTimeString(),
+            );
+
+            $counts[$stored ? 'imported' : 'existing']++;
+        }
+
+        return $counts;
+    }
+
     /** @return ?array{connection: string, token: string, expires_at: string, account_email: string} */
     private function find(string $userId): ?array
     {
-        $encrypted = $this->entries()[$userId] ?? null;
+        $encrypted = $this->usesDatabase() ? $this->database->find($userId) : ($this->entries()[$userId] ?? null);
 
         return $encrypted === null ? null : $this->open($encrypted);
+    }
+
+    /** @param  array{connection: string, token: string, expires_at: string, account_email: string}  $connection */
+    private function seal(array $connection): string
+    {
+        return Crypt::encryptString(json_encode($connection, JSON_THROW_ON_ERROR));
     }
 
     /** @return array<string, string> */

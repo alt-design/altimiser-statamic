@@ -2,11 +2,12 @@
 
 namespace AltDesign\Altimiser\Applying;
 
+use AltDesign\Altimiser\CodeWritability;
 use Throwable;
 
 class RobotsApplier implements Applier
 {
-    public function __construct(private GitRepository $git) {}
+    public function __construct(private GitRepository $git, private ?CodeWritability $code = null) {}
 
     public function supports(string $check): bool
     {
@@ -20,6 +21,10 @@ class RobotsApplier implements Applier
      */
     public function apply(ChangeRequest $change, bool $dryRun): ChangeResult
     {
+        if (! ($this->code ?? new CodeWritability)->robots()) {
+            return ChangeResult::skipped($change->id, CodeWritability::REASON, CodeWritability::MESSAGE);
+        }
+
         $relative = 'public/robots.txt';
         $path = base_path($relative);
         $existing = is_file($path) ? file_get_contents($path) : null;

@@ -41,10 +41,30 @@ class ServiceProvider extends AddonServiceProvider
         // panel widget appear or not depending on how the addon was installed.
         Widgets\AltimiserWidget::register();
 
+        $this->registerConnectionStorage();
         $this->registerPermission();
         $this->addNavItem();
 
         parent::boot();
+    }
+
+    /**
+     * The connections table is only put in front of migrate on a site whose
+     * users are in the database. A site on files has no use for it and may have
+     * no database at all, so php artisan migrate there is left exactly as it was.
+     *
+     * Loaded rather than published so a deploy that runs migrate picks it up:
+     * addon update scripts do not run on composer install.
+     */
+    private function registerConnectionStorage(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([Console\ImportConnections::class]);
+        }
+
+        if (app(Connections\ConnectionDriver::class)->usesDatabase()) {
+            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        }
     }
 
     /**

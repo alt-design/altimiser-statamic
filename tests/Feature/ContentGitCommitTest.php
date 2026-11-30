@@ -7,13 +7,23 @@ use AltDesign\Altimiser\Applying\ContentResolver;
 use AltDesign\Altimiser\Applying\FieldResolver;
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Applying\ValueResolver;
+use Illuminate\Support\Facades\File;
 
 beforeEach(function () {
     config()->set('altimiser.fields', ['meta_description' => ['seo_description']]);
     config()->set('altimiser.git.enabled', true);
     config()->set('altimiser.git.message', '[BOT] Altimiser: :check on :url');
     config()->set('statamic.git.enabled', false);
+
+    File::ensureDirectoryExists(base_path('tests/tmp/content/collections/pages'));
+    File::put(base_path(STUB_ENTRY_FILE), "---\ntitle: About\n---\n");
 });
+
+afterEach(function () {
+    File::deleteDirectory(base_path('tests/tmp/content'));
+});
+
+const STUB_ENTRY_FILE = 'tests/tmp/content/collections/pages/about.md';
 
 function stubbedEntry(array $data = ['seo_description' => 'About us.']): object
 {
@@ -62,7 +72,7 @@ function stubbedEntry(array $data = ['seo_description' => 'About us.']): object
 
         public function path(): string
         {
-            return base_path('content/collections/pages/about.md');
+            return base_path(STUB_ENTRY_FILE);
         }
 
         public function id(): string
@@ -122,7 +132,7 @@ it('commits a content change when nothing else is watching the repository', func
     $result = contentApplierWith(contentGit(), stubbedEntry())->apply(descriptionChange(), dryRun: false)->toArray();
 
     expect($result['status'])->toBe('applied')
-        ->and($result['location']['file'])->toBe('content/collections/pages/about.md')
+        ->and($result['location']['file'])->toBe(STUB_ENTRY_FILE)
         ->and($result['location']['commit'])->toBe('abc1234');
 });
 
@@ -188,9 +198,8 @@ it('never commits on a dry run', function () {
 });
 
 it('does not commit when the save wrote nothing to disk', function () {
-    // What a database-backed site looks like from here: the entry knows a path,
-    // because the Eloquent driver's Entry extends the file one, but saving it
-    // leaves that path exactly as it was.
+    // The file exists, but saving it leaves it exactly as it was, which is what
+    // a driver that mirrors content into a file it does not change looks like.
     $git = Mockery::mock(GitRepository::class)->makePartial();
     $git->shouldReceive('enabled')->andReturn(true);
     $git->shouldReceive('isAvailable')->andReturn(true);

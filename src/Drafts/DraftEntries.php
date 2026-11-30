@@ -4,6 +4,7 @@ namespace AltDesign\Altimiser\Drafts;
 
 use AltDesign\Altimiser\Applying\ContentResolver;
 use AltDesign\Altimiser\Applying\GitRepository;
+use AltDesign\Altimiser\Applying\RecordFile;
 use Illuminate\Support\Str;
 use Statamic\Facades\Collection as Collections;
 use Statamic\Facades\Entry as Entries;
@@ -203,13 +204,7 @@ class DraftEntries
 
     private function relativePath(object $entry): ?string
     {
-        $path = method_exists($entry, 'path') ? $entry->path() : null;
-
-        if (! is_string($path) || ! str_starts_with($path, base_path().DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-
-        return substr($path, strlen(base_path()) + 1);
+        return RecordFile::relative($entry);
     }
 
     private function path(string $url): string
