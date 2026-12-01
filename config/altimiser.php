@@ -126,6 +126,19 @@ return [
     ],
 
     /*
+     * Where images from Altimiser's image tool are saved. The container is an
+     * asset container's handle, and Statamic's own default is assets. A site
+     * with no container of that name but exactly one other uses that one, and
+     * a site with several refuses images until this names one, rather than
+     * choosing a library for the editors. Files go in the folder, which is made
+     * on the first save.
+     */
+    'assets' => [
+        'container' => env('ALTIMISER_ASSET_CONTAINER', 'assets'),
+        'folder' => env('ALTIMISER_ASSET_FOLDER', 'altimiser'),
+    ],
+
+    /*
      * Which applier handles which check. Move a check between these lists if a
      * site holds the value somewhere other than where we assume.
      */
