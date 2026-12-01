@@ -2,7 +2,6 @@
 
 namespace AltDesign\Altimiser\Drafts;
 
-use AltDesign\Altimiser\Integrations\AltSeo;
 use Statamic\Contracts\Assets\Asset;
 use Statamic\Contracts\Entries\Entry;
 use Statamic\Facades\Asset as Assets;
@@ -25,11 +24,6 @@ class DraftImages
     private array $featuredNames = ['featured_image', 'image', 'hero_image', 'main_image', 'cover_image', 'thumbnail', 'hero', 'photo'];
 
     private string $socialField = 'alt_seo_social_image';
-
-    /** Alt SEO's own blueprint draws its social image from this container. */
-    private string $socialContainer = 'assets';
-
-    public function __construct(private AltSeo $altSeo) {}
 
     /**
      * The images that are in the asset library, and a note for each that is not.
@@ -104,11 +98,7 @@ class DraftImages
     {
         $field = $blueprint->field($this->socialField);
 
-        if ($field !== null) {
-            return $this->holds($field, $asset);
-        }
-
-        return $this->altSeo->installed() && $asset->containerHandle() === $this->socialContainer;
+        return $field !== null && $this->holds($field, $asset);
     }
 
     /** Whether the field draws on the image's container, which a field naming none does only on a site with one. */
