@@ -23,6 +23,10 @@ class DraftController
             'body' => ['required', 'string', 'max:100000'],
             'collection' => ['required_without:expands', 'nullable', 'string', 'max:100'],
             'expands' => ['nullable', 'string', 'max:2000'],
+            'images' => ['nullable', 'array', 'max:4'],
+            'images.*.asset' => ['required', 'string', 'max:255'],
+            'images.*.place' => ['required', 'string', 'max:200'],
+            'images.*.alt' => ['nullable', 'string', 'max:1000'],
         ]);
 
         return response()->json($entries->store($validated));

@@ -231,7 +231,9 @@ it('lists content.images on health only when a container resolves', function () 
     $with = healthCapabilities();
 
     expect($without)->not->toContain('content.images')
-        ->and($with)->toContain('content.images');
+        ->not->toContain('content.draft_images')
+        ->and($with)->toContain('content.images')
+        ->toContain('content.draft_images');
 });
 
 function healthCapabilities(): array

@@ -78,6 +78,7 @@ class HealthController
 
         if ($this->savesImages()) {
             $capabilities[] = 'content.images';
+            $capabilities[] = 'content.draft_images';
         }
 
         return $capabilities;
