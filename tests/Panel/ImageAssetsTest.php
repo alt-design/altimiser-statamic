@@ -2,7 +2,10 @@
 
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Tests\Panel\PanelTestCase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Statamic\Events\AssetSaving;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Stache;
 
@@ -306,4 +309,77 @@ it('skips git for a container outside the repository', function () {
     $response = postSigned('assets', imagePayload())->assertOk();
 
     expect($response->json())->not->toHaveKey('commit');
+});
+
+it('refuses an image declaring more pixels than the limit', function (int $width, int $height) {
+    imageContainer();
+    $bytes = pngBytes();
+    $bytes = substr_replace($bytes, pack('N2', $width, $height), 16, 8);
+
+    $response = postSigned('assets', imagePayload(['data' => base64_encode($bytes)]))->assertOk();
+
+    expect($response->json('reason'))->toBe('too_large')
+        ->and(AssetContainer::find('assets')->assets()->count())->toBe(0);
+})->with([
+    'too tall' => [4, 9000],
+    'too many pixels' => [7000, 7000],
+]);
+
+it('removes the file and refuses with not_saved when the save is declined', function () {
+    imageContainer();
+    Event::listen(AssetSaving::class, fn () => false);
+
+    $response = postSigned('assets', imagePayload())->assertOk();
+
+    expect($response->json('status'))->toBe('refused')
+        ->and($response->json('reason'))->toBe('not_saved')
+        ->and($response->json('message'))->toContain('declined')
+        ->and(file_exists("{$this->scratch}/public/altimiser/a-loft-with-a-skylight-17.png"))->toBeFalse();
+});
+
+it('refuses with not_saved when the disk cannot be written to', function () {
+    imageContainer();
+    config()->set('altimiser.code_writable', true);
+    File::ensureDirectoryExists("{$this->scratch}/public");
+    chmod("{$this->scratch}/public", 0555);
+
+    $response = postSigned('assets', imagePayload())->assertOk();
+
+    chmod("{$this->scratch}/public", 0755);
+
+    expect($response->json('status'))->toBe('refused')
+        ->and($response->json('reason'))->toBe('not_saved');
+});
+
+it('does not use a private container, or advertise images for one', function () {
+    config()->set('filesystems.disks.altimiser_images.url', null);
+    imageContainer();
+
+    expect(postSigned('assets', imagePayload())->json('reason'))->toBe('no_container')
+        ->and(healthCapabilities())->not->toContain('content.images');
+});
+
+it('does not use a local disk that cannot be written to unless code_writable says otherwise', function () {
+    imageContainer();
+    File::ensureDirectoryExists("{$this->scratch}/public");
+    chmod("{$this->scratch}/public", 0555);
+
+    $unwritable = healthCapabilities();
+    config()->set('altimiser.code_writable', true);
+    $forced = healthCapabilities();
+
+    chmod("{$this->scratch}/public", 0755);
+
+    expect($unwritable)->not->toContain('content.images')
+        ->and($forced)->toContain('content.images');
+});
+
+it('returns the existing asset when the listing is stale but the file is there', function () {
+    imageContainer();
+    postSigned('assets', imagePayload())->assertOk();
+    $container = AssetContainer::find('assets');
+    $container->asset('altimiser/a-loft-with-a-skylight-17.png');
+    Cache::flush();
+
+    expect(postSigned('assets', imagePayload())->json('status'))->toBe('existing');
 });

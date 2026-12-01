@@ -4,8 +4,10 @@ namespace AltDesign\Altimiser\Assets;
 
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Applying\RecordFile;
+use Illuminate\Support\Facades\Cache;
 use Statamic\Contracts\Assets\Asset;
 use Statamic\Contracts\Assets\AssetContainer;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -29,6 +31,10 @@ class ImageAssets
         'webp' => 'image/webp',
     ];
 
+    private int $maximumSide = 8000;
+
+    private int $maximumPixels = 40000000;
+
     public function __construct(
         private ImageContainer $containers,
         private GitRepository $git,
@@ -40,10 +46,19 @@ class ImageAssets
      */
     public function store(array $image): array
     {
+        return Cache::lock("altimiser.asset.{$image['reference']}", 30)->block(10, fn (): array => $this->storeLocked($image));
+    }
+
+    /**
+     * @param  array{reference: string, filename: string, mime_type: string, data: string, alt: string}  $image
+     * @return array<string, mixed>
+     */
+    private function storeLocked(array $image): array
+    {
         $container = $this->containers->resolve();
 
         if ($container === null) {
-            return $this->refused('no_container', 'This site has no asset container to save images into, and none called "'.config('altimiser.assets.container').'". Set ALTIMISER_ASSET_CONTAINER to the handle of one.');
+            return $this->refused('no_container', 'This site has no usable asset container to save images into: none called "'.config('altimiser.assets.container').'", or it is private or cannot be written to. Set ALTIMISER_ASSET_CONTAINER to the handle of a public one.');
         }
 
         $bytes = (string) base64_decode($image['data'], true);
@@ -52,23 +67,25 @@ class ImageAssets
             return $this->refused('not_an_image', "The file sent is not a {$image['mime_type']} image, or does not match its file name, so it was not saved.");
         }
 
+        if ($this->exceedsPixelLimit($bytes)) {
+            return $this->refused('too_large', "The image is larger than {$this->maximumSide} pixels on a side or {$this->maximumPixels} pixels in all, so it was not saved.");
+        }
+
         [$asset, $existing] = $this->place($container, $image['filename'], $image['reference']);
 
         if ($existing) {
             return $this->describe('existing', $asset);
         }
 
-        $container->disk()->put($asset->path(), $bytes);
-
         $alt = $this->altField($asset);
 
-        $asset->set('altimiser_image', $image['reference']);
+        try {
+            $this->write($container, $asset, $bytes, $image, $alt);
+        } catch (Throwable $exception) {
+            $this->discard($container, $asset);
 
-        if ($alt !== null) {
-            $asset->set($alt, $image['alt']);
+            return $this->refused('not_saved', "The image could not be written to the {$container->handle()} container: {$exception->getMessage()}");
         }
-
-        $asset->save();
 
         $commit = $this->commit($asset, $image['filename']);
 
@@ -77,6 +94,42 @@ class ImageAssets
         }
 
         return $this->describe('created', $asset, $commit);
+    }
+
+    /**
+     * @param  array{reference: string, alt: string}  $image
+     *
+     * @throws Throwable
+     */
+    private function write(AssetContainer $container, Asset $asset, string $bytes, array $image, ?string $alt): void
+    {
+        $container->disk()->put($asset->path(), $bytes);
+
+        $asset->set('altimiser_image', $image['reference']);
+
+        if ($alt !== null) {
+            $asset->set($alt, $image['alt']);
+        }
+
+        if ($asset->save() === false) {
+            throw new RuntimeException('Statamic declined to save the asset.');
+        }
+    }
+
+    private function discard(AssetContainer $container, Asset $asset): void
+    {
+        try {
+            $container->disk()->delete($asset->path());
+        } catch (Throwable) {
+            return;
+        }
+    }
+
+    private function exceedsPixelLimit(string $bytes): bool
+    {
+        [$width, $height] = getimagesizefromstring($bytes);
+
+        return $width > $this->maximumSide || $height > $this->maximumSide || $width * $height > $this->maximumPixels;
     }
 
     private function isImageOfType(string $bytes, string $mimeType, string $filename): bool
@@ -108,7 +161,11 @@ class ImageAssets
             $path = $folder === '' ? $file : "{$folder}/{$file}";
             $saved = $container->asset($path);
 
-            if ($saved === null && ! $container->disk()->exists($path)) {
+            if ($saved === null && $container->disk()->exists($path)) {
+                $saved = $container->makeAsset($path);
+            }
+
+            if ($saved === null) {
                 return [$container->makeAsset($path), false];
             }
 
