@@ -15,7 +15,9 @@ use Statamic\Facades\AssetContainer as AssetContainers;
  * A private container is no use, since its files have no public URL, and a
  * local disk that cannot be written to would only fail on the first image.
  * Remote disks are not probed: a test write on every health check is not worth
- * knowing what the first real one will tell us.
+ * knowing what the first real one will tell us. altimiser.code_writable plays
+ * no part, because a site whose code is read-only often keeps its assets on a
+ * volume or bucket that is not.
  */
 class ImageContainer
 {
@@ -41,12 +43,6 @@ class ImageContainer
 
     private function writable(AssetContainer $container): bool
     {
-        $forced = config('altimiser.code_writable');
-
-        if ($forced !== null) {
-            return filter_var($forced, FILTER_VALIDATE_BOOLEAN);
-        }
-
         $disk = config("filesystems.disks.{$container->diskHandle()}");
 
         if (($disk['driver'] ?? null) !== 'local' || ! is_string($disk['root'] ?? null) || ! is_dir($disk['root'])) {

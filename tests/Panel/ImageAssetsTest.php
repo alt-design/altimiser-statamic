@@ -339,13 +339,12 @@ it('removes the file and refuses with not_saved when the save is declined', func
 
 it('refuses with not_saved when the disk cannot be written to', function () {
     imageContainer();
-    config()->set('altimiser.code_writable', true);
-    File::ensureDirectoryExists("{$this->scratch}/public");
-    chmod("{$this->scratch}/public", 0555);
+    File::ensureDirectoryExists("{$this->scratch}/public/altimiser");
+    chmod("{$this->scratch}/public/altimiser", 0555);
 
     $response = postSigned('assets', imagePayload())->assertOk();
 
-    chmod("{$this->scratch}/public", 0755);
+    chmod("{$this->scratch}/public/altimiser", 0755);
 
     expect($response->json('status'))->toBe('refused')
         ->and($response->json('reason'))->toBe('not_saved');
@@ -359,19 +358,17 @@ it('does not use a private container, or advertise images for one', function () 
         ->and(healthCapabilities())->not->toContain('content.images');
 });
 
-it('does not use a local disk that cannot be written to unless code_writable says otherwise', function () {
+it('does not use a local disk that cannot be written to, whatever code_writable says', function () {
     imageContainer();
     File::ensureDirectoryExists("{$this->scratch}/public");
     chmod("{$this->scratch}/public", 0555);
+    config()->set('altimiser.code_writable', true);
 
     $unwritable = healthCapabilities();
-    config()->set('altimiser.code_writable', true);
-    $forced = healthCapabilities();
 
     chmod("{$this->scratch}/public", 0755);
 
-    expect($unwritable)->not->toContain('content.images')
-        ->and($forced)->toContain('content.images');
+    expect($unwritable)->not->toContain('content.images');
 });
 
 it('returns the existing asset when the listing is stale but the file is there', function () {
