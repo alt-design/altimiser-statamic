@@ -57,6 +57,29 @@ return [
      */
     'patch_templates' => env('ALTIMISER_PATCH_TEMPLATES', true),
 
+    /*
+     * Whether this site can write to its own code: templates, blueprints,
+     * fieldsets and public/robots.txt. Null works it out by checking that those
+     * folders are writable, which is false on a site running from a read-only
+     * image. Set true or false to override that.
+     *
+     * Where it is false the fixes that edit code are not offered to Altimiser at
+     * all, and one that arrives anyway comes back skipped as code_read_only.
+     * Whether git is switched on does not decide it: git says how an edit is
+     * recorded, not whether one can be made.
+     */
+    'code_writable' => env('ALTIMISER_CODE_WRITABLE'),
+
+    /*
+     * Where each user's Altimiser connection is kept: "file" for
+     * storage/app/altimiser/connections.json, "database" for the
+     * altimiser_connections table. Auto follows the site's users, using the
+     * table when they are in the database and the file when they are not.
+     */
+    'connections' => [
+        'store' => env('ALTIMISER_CONNECTIONS_STORE', 'auto'),
+    ],
+
     'template_paths' => [
         'resources/views',
     ],

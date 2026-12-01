@@ -2,6 +2,7 @@
 
 namespace AltDesign\Altimiser\Applying;
 
+use AltDesign\Altimiser\CodeWritability;
 use Throwable;
 
 class TemplateApplier implements Applier
@@ -11,6 +12,7 @@ class TemplateApplier implements Applier
         private TemplateLocator $locator,
         private GitRepository $git,
         private ImageDimensions $dimensions,
+        private ?CodeWritability $code = null,
     ) {}
 
     public function supports(string $check): bool
@@ -33,6 +35,10 @@ class TemplateApplier implements Applier
      */
     public function apply(ChangeRequest $change, bool $dryRun): ChangeResult
     {
+        if (! ($this->code ?? new CodeWritability)->templates()) {
+            return ChangeResult::skipped($change->id, CodeWritability::REASON, CodeWritability::MESSAGE);
+        }
+
         if ($change->clearsField()) {
             return ChangeResult::skipped(
                 $change->id,

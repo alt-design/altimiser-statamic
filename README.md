@@ -158,6 +158,18 @@ Each edit is one commit, so undoing one is `git revert <sha>`. The SHA comes bac
 | `ALTIMISER_GIT_MESSAGE` | Defaults to `[BOT] Altimiser: :check on :url`. Keep the prefix. |
 | `ALTIMISER_GIT_AUTHOR` | Commit author, `Name <email>`. |
 
+## Read-only sites
+
+A site can run from a read-only image: the app folder cannot be written, there is no git working tree, `storage/` is scratch space that is wiped on restart, and content and users are in the database. Two things follow.
+
+**Connections move to the database.** When Statamic's users repository is the eloquent one (checked on the repository Statamic has bound, so a site's own subclass counts), connections are kept in the `altimiser_connections` table instead of the file. The entries are the same encrypted strings. Sites with their users in files keep the file exactly as before, and do not get the table: the migration is only registered when users are in the database. `ALTIMISER_CONNECTIONS_STORE` forces `file` or `database`; the default is `auto`.
+
+To move a site: update the addon, run `php artisan migrate` as part of the normal deploy (the migration ships with the addon and needs no update script), then optionally run `php artisan altimiser:import-connections` once to copy connections made before the move. The command skips users who already have a row, drops expired entries, never deletes the file and can be run again. Without it, people simply connect again. Until the table exists, nobody on such a site appears connected, and connecting fails with a message to run `migrate`.
+
+**Fixes that write code are not offered.** Where the template folders, the patch folders (`patch_paths`, which include blueprints and fieldsets) or `public/robots.txt` cannot be written, Altimiser is not told the site can apply the template checks, the robots checks or an agent patch, and `template.patch` leaves the capabilities. `GET health` reports what was found under `code`. A change that arrives anyway comes back `skipped` with reason `code_read_only`, never an exception. Content, link and alt text fixes are untouched: they save through Statamic, which follows the site's driver, and nothing is committed where there is no file on disk or git is off.
+
+This is detected from the filesystem. `ALTIMISER_CODE_WRITABLE=false` forces it off and `true` forces it on. Switching git off does not withhold these fixes by itself: it is a deliberate choice to edit without commits, and sites that do so are not read-only.
+
 ## In the control panel
 
 Point the addon at Altimiser:
@@ -211,7 +223,7 @@ A user with the permission who is not connected sees **Connect your Altimiser ac
 
 A connection lasts twelve hours. After that the link to connect again appears, and for someone already signed in to Altimiser it is one click. **Disconnect** forgets the token here straight away. Altimiser is not told, and the connection lapses when it expires.
 
-The token is kept per control panel user in `storage/app/altimiser/connections.json`, encrypted with the application key. It is outside `content/` and the users folder, so it is not committed, and it is not in the cache, so clearing the cache does not disconnect anyone. It is never sent to a browser: a link carries only a signature made with it. Keep `storage/app` out of git, as a Laravel install does by default.
+The token is kept per control panel user, encrypted with the application key, in `storage/app/altimiser/connections.json`, or in the `altimiser_connections` table when the site's users are in the database (see Read-only sites). The file is outside `content/` and the users folder, so it is not committed, and neither is in the cache, so clearing the cache does not disconnect anyone. It is never sent to a browser: a link carries only a signature made with it. Keep `storage/app` out of git, as a Laravel install does by default.
 
 The control panel has to be served on the site's own address (scheme, host and port), because Altimiser only sends the person back to that origin. The control panel's session cookie must not be `SameSite=strict` (`SESSION_SAME_SITE`, which is `lax` by default), or the return from Altimiser loses the state and connecting fails every time.
 
@@ -246,6 +258,8 @@ Every change carries the value the scan saw. If what is on the site no longer ma
 | `content_checks` / `asset_checks` / `file_checks` / `template_checks` | Which applier handles which check. |
 | `fields` | Candidate field handles per check group. |
 | `batch_size` / `time_budget` | How much one request will attempt, by count and by seconds. Set `time_budget` below the web server's own timeout. |
+| `code_writable` | Null detects whether the template, patch and robots paths are writable. True or false overrides it. Unwritable code means the code-writing checks are not offered. |
+| `connections.store` | `auto` follows the site's users repository, `file` or `database` forces it. |
 | `git.*` | Commit and push behaviour. Every change ends up in a commit: entry and asset saves fire Statamic's own git subscriber, and whatever it has not committed by the time the save returns is committed here instead. |
 
 ## Releasing

@@ -3,6 +3,7 @@
 namespace AltDesign\Altimiser\Applying;
 
 use Illuminate\Support\Facades\Process;
+use AltDesign\Altimiser\CodeWritability;
 use Statamic\Facades\StaticCache;
 use Throwable;
 
@@ -21,13 +22,17 @@ class PatchApplier
 {
     use CommitsSavedFiles;
 
-    public function __construct(private GitRepository $git) {}
+    public function __construct(private GitRepository $git, private ?CodeWritability $code = null) {}
 
     /**
      * @return array<string, mixed>
      */
     public function apply(string $patch, string $message, bool $dryRun = false): array
     {
+        if (! ($this->code ?? new CodeWritability)->patches()) {
+            return $this->refused(CodeWritability::REASON, CodeWritability::MESSAGE);
+        }
+
         if (blank(trim($patch))) {
             return $this->refused('empty', 'There was no patch to apply.');
         }

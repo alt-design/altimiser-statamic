@@ -210,13 +210,7 @@ class ContentApplier implements Applier
      */
     private function relativePath(object $record): ?string
     {
-        $path = method_exists($record, 'path') ? $record->path() : null;
-
-        if (! is_string($path) || ! str_starts_with($path, base_path().DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-
-        return substr($path, strlen(base_path()) + 1);
+        return RecordFile::relative($record);
     }
 
     private function write(object $entry, string $field, ChangeRequest $change): void

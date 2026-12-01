@@ -5,6 +5,7 @@ namespace AltDesign\Altimiser\Http\Controllers;
 use AltDesign\Altimiser\AdvertisedChecks;
 use AltDesign\Altimiser\Altimiser;
 use AltDesign\Altimiser\Applying\GitRepository;
+use AltDesign\Altimiser\CodeWritability;
 use AltDesign\Altimiser\Collections;
 use AltDesign\Altimiser\Globals;
 use AltDesign\Altimiser\Integrations\AltSeo;
@@ -24,6 +25,7 @@ class HealthController
             'capabilities' => $this->capabilities(),
             'checks' => app(AdvertisedChecks::class)->all(),
             'git' => $this->git(),
+            'code' => app(CodeWritability::class)->state(),
             'integrations' => ['alt_seo' => app(AltSeo::class)->state()],
             'collections' => $this->quietly(fn (): array => app(Collections::class)->all()),
             'globals' => $this->quietly(fn (): array => app(Globals::class)->all()),
@@ -67,7 +69,9 @@ class HealthController
     {
         $capabilities = ['content.update', 'content.draft', 'content.link', 'content.clear'];
 
-        if (config('altimiser.patch_templates')) {
+        $code = app(CodeWritability::class);
+
+        if (config('altimiser.patch_templates') && $code->templates() && $code->patches()) {
             $capabilities[] = 'template.patch';
         }
 

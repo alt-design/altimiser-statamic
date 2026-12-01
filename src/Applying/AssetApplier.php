@@ -174,7 +174,11 @@ class AssetApplier implements Applier
         return ChangeResult::applied($change->id, [...$location, ...$committed], $current, null);
     }
 
-    /** Null where the container is on a remote disk, which git cannot speak for. */
+    /**
+     * Null where the container is on a remote disk, which git cannot speak for,
+     * and where the asset's meta lives in the database: its path is still worked
+     * out from the disk, but nothing is ever written there.
+     */
     private function metaFile(Asset $asset): ?string
     {
         try {
@@ -187,7 +191,20 @@ class AssetApplier implements Applier
             return null;
         }
 
+        if (! is_file($path) && $this->keepsMetaInDatabase($asset)) {
+            return null;
+        }
+
         return substr($path, strlen(base_path()) + 1);
+    }
+
+    /**
+     * A file-driven asset with no meta file yet gets one written on its first
+     * save, so an absent file only means "not in a file" for the database driver.
+     */
+    private function keepsMetaInDatabase(Asset $asset): bool
+    {
+        return $asset instanceof \Statamic\Eloquent\Assets\Asset;
     }
 
     /**
