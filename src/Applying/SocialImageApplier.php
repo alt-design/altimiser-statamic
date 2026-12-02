@@ -4,10 +4,9 @@ namespace AltDesign\Altimiser\Applying;
 
 use AltDesign\Altimiser\Drafts\DraftImages;
 use AltDesign\Altimiser\Integrations\AltSeo;
-use Illuminate\Support\Facades\File;
+use AltDesign\Altimiser\Integrations\AltSeoSettings;
 use Statamic\Contracts\Assets\Asset;
 use Statamic\Facades\Asset as Assets;
-use Statamic\Facades\YAML;
 use Throwable;
 
 /**
@@ -21,8 +20,6 @@ class SocialImageApplier implements Applier
 {
     use CommitsSavedFiles;
 
-    private string $settingsFile = 'content/alt-seo/settings.yaml';
-
     private string $defaultKey = 'alt_seo_social_image_default';
 
     private string $containerKey = 'alt_seo_asset_container';
@@ -34,6 +31,7 @@ class SocialImageApplier implements Applier
         private GitRepository $git,
         private AltSeo $altSeo,
         private DraftImages $images,
+        private AltSeoSettings $store,
     ) {}
 
     public function supports(string $check): bool
@@ -58,7 +56,13 @@ class SocialImageApplier implements Applier
             return ChangeResult::skipped($change->id, 'no_alt_seo', 'Alt SEO is not installed on this site, so there is nowhere to set a sharing image.');
         }
 
-        $settings = $this->settings();
+        $unwritable = $this->unwritableStore($change);
+
+        if ($unwritable !== null) {
+            return $unwritable;
+        }
+
+        $settings = $this->store->read();
         $container = $this->settingsContainer($settings);
         $asset = $this->assetFor($change);
 
@@ -77,7 +81,7 @@ class SocialImageApplier implements Applier
         $current = $this->path($settings[$this->defaultKey] ?? null);
         $from = $current === null ? null : "{$container}::{$current}";
         $to = $asset?->id();
-        $location = ['type' => 'settings', 'key' => $this->defaultKey, 'file' => $this->settingsFile];
+        $location = ['type' => 'settings', 'key' => $this->defaultKey, 'file' => $this->store->file()];
 
         if ($from === $to) {
             return ChangeResult::alreadyApplied($change->id, $location, $to === null ? 'The default sharing image is already empty.' : 'The default sharing image is already this image.');
@@ -99,20 +103,25 @@ class SocialImageApplier implements Applier
             return ChangeResult::applied($change->id, $location, $from, $to);
         }
 
-        $headBefore = $this->headBefore($this->settingsFile);
+        $file = (string) $this->store->file();
+        $before = $this->store->raw();
+        $headBefore = $this->headBefore($file);
 
         try {
-            $this->writeSettings($asset === null ? $this->without($settings, $this->defaultKey) : [...$settings, $this->defaultKey => $asset->path()]);
+            $this->store->write($asset === null ? $this->without($settings, $this->defaultKey) : [...$settings, $this->defaultKey => $asset->path()]);
         } catch (Throwable $exception) {
+            $this->store->restore($before);
+
             return ChangeResult::failed($change->id, 'write_failed', $exception->getMessage());
         }
 
-        $committed = $this->commitSaved($this->settingsFile, $headBefore, $change);
+        $committed = $this->commitSaved($file, $headBefore, $change);
 
         if ($committed === null) {
-            $this->putBackSettings($settings);
+            $this->shouldCommit($file) && $this->git->unstage($file);
+            $this->store->restore($before);
 
-            return ChangeResult::failed($change->id, 'write_failed', "The edit to {$this->settingsFile} could not be committed, so it was put back.");
+            return ChangeResult::failed($change->id, 'write_failed', "The edit to {$file} could not be committed, so it was put back.");
         }
 
         return ChangeResult::applied($change->id, [...$location, ...$committed], $from, $to);
@@ -144,7 +153,7 @@ class SocialImageApplier implements Applier
 
         $raw = $entry->get($this->pageField);
         $current = $this->path($raw);
-        $container = $this->images->containerOf($field) ?? $asset?->containerHandle();
+        $container = $this->images->containerOf($field) ?? $asset?->containerHandle() ?? $this->settingsContainer($this->store->read());
         $from = $current === null ? null : "{$container}::{$current}";
         $to = $asset?->id();
         $location = ['type' => 'entry', 'id' => $entry->id(), 'collection' => $entry->collectionHandle(), 'field' => $this->pageField];
@@ -225,12 +234,13 @@ class SocialImageApplier implements Applier
         return $this->path($settings[$this->containerKey] ?? null) ?? 'assets';
     }
 
-    /** @return array<string, mixed> */
-    private function settings(): array
+    private function unwritableStore(ChangeRequest $change): ?ChangeResult
     {
-        $path = base_path($this->settingsFile);
-
-        return is_file($path) ? (YAML::parse((string) file_get_contents($path)) ?: []) : [];
+        return match ($this->store->source()) {
+            AltSeoSettings::DATABASE => ChangeResult::skipped($change->id, 'settings_in_database', 'This site keeps Alt SEO settings in the database, which this receiver does not write to, so the default sharing image needs setting in the control panel.'),
+            AltSeoSettings::UNKNOWN => ChangeResult::skipped($change->id, 'settings_store_unknown', 'This receiver cannot tell where this site keeps Alt SEO settings, so the default sharing image was left alone.'),
+            default => null,
+        };
     }
 
     /**
@@ -239,24 +249,9 @@ class SocialImageApplier implements Applier
      */
     private function existingSettingsFile(): ?string
     {
-        return is_file(base_path($this->settingsFile)) ? $this->settingsFile : null;
-    }
+        $file = $this->store->file();
 
-    /** @param  array<string, mixed>  $settings */
-    private function writeSettings(array $settings): void
-    {
-        $path = base_path($this->settingsFile);
-
-        File::ensureDirectoryExists(dirname($path));
-        File::put($path, YAML::dump($settings));
-    }
-
-    /**
-     * @param  array<string, mixed>  $before  what the file held, empty when it did not exist
-     */
-    private function putBackSettings(array $before): void
-    {
-        $before === [] ? File::delete(base_path($this->settingsFile)) : $this->writeSettings($before);
+        return $file !== null && is_file(base_path($file)) ? $file : null;
     }
 
     /**

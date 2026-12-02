@@ -10,6 +10,7 @@ use AltDesign\Altimiser\CodeWritability;
 use AltDesign\Altimiser\Collections;
 use AltDesign\Altimiser\Globals;
 use AltDesign\Altimiser\Integrations\AltSeo;
+use AltDesign\Altimiser\Integrations\AltSeoSettings;
 use Illuminate\Http\JsonResponse;
 use Statamic\Facades\Site;
 use Statamic\Statamic;
@@ -80,7 +81,7 @@ class HealthController
             $capabilities[] = 'content.images';
             $capabilities[] = 'content.draft_images';
 
-            if (app(AltSeo::class)->installed()) {
+            if (app(AltSeo::class)->installed() && app(AltSeoSettings::class)->writable()) {
                 $capabilities[] = 'content.social_images';
             }
         }

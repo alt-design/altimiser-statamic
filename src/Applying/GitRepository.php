@@ -117,6 +117,12 @@ class GitRepository
         $this->run(['checkout', '--', $relativePath]);
     }
 
+    /** Takes a file out of the index, leaving the working copy as it is. */
+    public function unstage(string $relativePath): void
+    {
+        $this->run(['reset', '--quiet', '--', $relativePath]);
+    }
+
     /** @return array{0: string, 1: string} */
     private function author(): array
     {
