@@ -4,6 +4,7 @@ use AltDesign\Altimiser\Connections\ConnectionStore;
 use AltDesign\Altimiser\Tests\Panel\PanelTestCase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Statamic\Facades\User;
 
 uses(PanelTestCase::class);
 
@@ -15,6 +16,12 @@ it('leaves a site whose users are in files without the table, whatever migrate i
     $this->artisan('migrate')->assertSuccessful();
 
     expect(Schema::hasTable('altimiser_connections'))->toBeFalse();
+});
+
+it('leaves Statamic able to find users on a site whose users are in files', function () {
+    User::make()->email('sam@agency.example')->save();
+
+    expect(User::findByEmail('sam@agency.example'))->not->toBeNull();
 });
 
 it('keeps connections in the file as it always has on a site whose users are in files', function () {
