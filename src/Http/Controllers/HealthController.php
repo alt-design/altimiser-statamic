@@ -5,6 +5,7 @@ namespace AltDesign\Altimiser\Http\Controllers;
 use AltDesign\Altimiser\AdvertisedChecks;
 use AltDesign\Altimiser\Altimiser;
 use AltDesign\Altimiser\Applying\GitRepository;
+use AltDesign\Altimiser\Assets\ImageContainer;
 use AltDesign\Altimiser\CodeWritability;
 use AltDesign\Altimiser\Collections;
 use AltDesign\Altimiser\Globals;
@@ -75,7 +76,24 @@ class HealthController
             $capabilities[] = 'template.patch';
         }
 
+        if ($this->savesImages()) {
+            $capabilities[] = 'content.images';
+        }
+
         return $capabilities;
+    }
+
+    /**
+     * Only offered where an image would be accepted, so Altimiser never shows
+     * a button the site is going to refuse.
+     */
+    private function savesImages(): bool
+    {
+        try {
+            return app(ImageContainer::class)->resolve() !== null;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

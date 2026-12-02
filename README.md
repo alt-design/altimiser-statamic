@@ -97,6 +97,20 @@ The body goes into the field an editor would write the page in: a Bard field, th
 
 The idea is recorded on the entry as `altimiser_idea`, so sending the same idea again rewrites its draft instead of adding a second one, but only while it is unpublished. A published draft is refused and left alone, and so is one whose file has changes nobody has committed. The entry is committed like any other change Altimiser makes. `GET /health` lists `content.draft` among its capabilities, which is how Altimiser knows an install can take drafts.
 
+## Images from the image tool
+
+```
+POST /!/altimiser/assets
+```
+
+Altimiser makes images for a site with Google's Gemini model. This endpoint saves one into the site's asset library, and returns the asset's id, which later drafts and social images use to name it. The image is stored exactly as it arrives. Google's images carry a signed credential bound to the file's bytes, so it is written through the container's disk rather than uploaded, which would apply the container's source preset and discard it.
+
+Files go in `altimiser/` in the container named by `ALTIMISER_ASSET_CONTAINER` (default `assets`). Change the folder with `ALTIMISER_ASSET_FOLDER`. If the site has no container of that name but exactly one other, that one is used. With several and no match the image is refused with `no_container`, and so is a private container (one whose disk has no public URL, so the image would be useless) or a local disk that is not writable. `code_writable` plays no part here, because a site whose code is read-only often keeps its assets somewhere that is not. Remote disks are not probed. `GET /health` lists `content.images` among its capabilities only when a container resolves, so Altimiser does not offer images to a site that would refuse them.
+
+The request is checked against the limits in the protocol, and the decoded bytes must be an image of the type named, with a matching file extension, or the image is refused with `not_an_image`. An image over 8,000 pixels on a side or 40 megapixels is refused with `too_large`. If the file or its asset cannot be written, anything half written is removed and the image is refused with `not_saved`, with the reason from the server in the message. The alt text goes into the first field from `altimiser.fields.image` that the asset blueprint has. A blueprint with none still gets the image, and the response says the alt text was not saved.
+
+The image's reference is recorded on the asset as `altimiser_image`, so sending the same image again returns the asset already saved with `status` `existing`, and leaves its alt text as the site now has it. A file name already taken by a different image gets `-2`, `-3` and so on before the extension. Where the container's disk is inside the repository, the file and its meta file are committed together as `[BOT] Altimiser: image <filename>`. A remote disk, or one outside the repository, is simply not committed.
+
 ## Patches from the agent
 
 The receiver used to ask a model to make the edits the literal patcher could not, one finding at a time, with a dozen files of context. It was the wrong shape for the job. A model given six files and one finding cannot tell that the partial it is editing renders on four other pages, and it has no way to know that the two hundred and thirty eight images with no dimensions are really fifteen images.
@@ -260,6 +274,7 @@ Every change carries the value the scan saw. If what is on the site no longer ma
 | `batch_size` / `time_budget` | How much one request will attempt, by count and by seconds. Set `time_budget` below the web server's own timeout. |
 | `code_writable` | Null detects whether the template, patch and robots paths are writable. True or false overrides it. Unwritable code means the code-writing checks are not offered. |
 | `connections.store` | `auto` follows the site's users repository, `file` or `database` forces it. |
+| `assets.container` / `assets.folder` | Where images from the image tool are saved: the asset container's handle (`ALTIMISER_ASSET_CONTAINER`) and the folder in it (`ALTIMISER_ASSET_FOLDER`). |
 | `git.*` | Commit and push behaviour. Every change ends up in a commit: entry and asset saves fire Statamic's own git subscriber, and whatever it has not committed by the time the save returns is committed here instead. |
 
 ## Releasing

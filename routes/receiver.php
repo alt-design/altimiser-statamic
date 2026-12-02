@@ -1,5 +1,6 @@
 <?php
 
+use AltDesign\Altimiser\Http\Controllers\AssetController;
 use AltDesign\Altimiser\Http\Controllers\ChangesController;
 use AltDesign\Altimiser\Http\Controllers\DraftController;
 use AltDesign\Altimiser\Http\Controllers\HealthController;
@@ -30,4 +31,5 @@ Route::prefix(config('altimiser.route_prefix'))
         Route::post('changes', ChangesController::class)->name('altimiser.changes');
         Route::post('patch', PatchController::class)->name('altimiser.patch');
         Route::post('drafts', DraftController::class)->name('altimiser.drafts');
+        Route::post('assets', AssetController::class)->name('altimiser.assets');
     });
