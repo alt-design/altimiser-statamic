@@ -55,6 +55,10 @@ class ServiceProvider extends AddonServiceProvider
      *
      * Loaded rather than published so a deploy that runs migrate picks it up:
      * addon update scripts do not run on composer install.
+     *
+     * Decided once the app has booted. This addon boots before Statamic, and
+     * asking for the users repository any earlier builds it without its store,
+     * which breaks every user lookup for the rest of the request.
      */
     private function registerConnectionStorage(): void
     {
@@ -62,9 +66,11 @@ class ServiceProvider extends AddonServiceProvider
             $this->commands([Console\ImportConnections::class]);
         }
 
-        if (app(Connections\ConnectionDriver::class)->usesDatabase()) {
-            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
-        }
+        $this->app->booted(function (): void {
+            if (app(Connections\ConnectionDriver::class)->usesDatabase()) {
+                $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+            }
+        });
     }
 
     /**

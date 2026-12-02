@@ -45,12 +45,17 @@ abstract class PanelTestCase extends TestCase
         return dirname(__DIR__, 2);
     }
 
+    /**
+     * The addon comes first, as it does on a site: package discovery registers
+     * alt-design/altimiser-statamic before statamic/cms, so the addon boots
+     * before Statamic has set up its stores.
+     */
     protected function getPackageProviders($app): array
     {
         return [
+            ServiceProvider::class,
             StatamicServiceProvider::class,
             InertiaServiceProvider::class,
-            ServiceProvider::class,
         ];
     }
 
