@@ -79,6 +79,10 @@ class HealthController
         if ($this->savesImages()) {
             $capabilities[] = 'content.images';
             $capabilities[] = 'content.draft_images';
+
+            if (app(AltSeo::class)->installed()) {
+                $capabilities[] = 'content.social_images';
+            }
         }
 
         return $capabilities;

@@ -166,6 +166,15 @@ return [
     ],
 
     /*
+     * Sharing images made by Altimiser: the site's default, and one page's own.
+     * Both are written through Alt SEO, so neither applies without it.
+     */
+    'social_image_checks' => [
+        'social_image.site',
+        'social_image.page',
+    ],
+
+    /*
      * Values that belong to an asset rather than to a page. Alt text describes
      * the image, so it is written once on the asset and every page using it
      * follows. An image outside the asset library is written into the one
