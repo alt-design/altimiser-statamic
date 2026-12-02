@@ -5,6 +5,8 @@ use AltDesign\Altimiser\Tests\Panel\PanelTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use RuntimeException;
+use Statamic\Events\AssetSaved;
 use Statamic\Events\AssetSaving;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Stache;
@@ -337,6 +339,29 @@ it('removes the file and refuses with not_saved when the save is declined', func
         ->and($response->json('reason'))->toBe('not_saved')
         ->and($response->json('message'))->toContain('declined')
         ->and(file_exists("{$this->scratch}/public/altimiser/a-loft-with-a-skylight-17.png"))->toBeFalse();
+});
+
+it('removes the record as well as the file when something fails after the asset is saved, so the next try saves it afresh', function () {
+    imageContainer();
+    Event::listen(AssetSaved::class, fn () => throw new RuntimeException('The search index could not be updated.'));
+
+    $failed = postSigned('assets', imagePayload())->assertOk();
+
+    expect($failed->json('reason'))->toBe('not_saved')
+        ->and(AssetContainer::find('assets')->asset('altimiser/a-loft-with-a-skylight-17.png'))->toBeNull();
+
+    Event::forget(AssetSaved::class);
+
+    expect(postSigned('assets', imagePayload())->json('status'))->toBe('created');
+});
+
+it('writes the file again for an image of ours whose file has gone', function () {
+    imageContainer();
+    postSigned('assets', imagePayload())->assertOk();
+    File::delete("{$this->scratch}/public/altimiser/a-loft-with-a-skylight-17.png");
+
+    expect(postSigned('assets', imagePayload())->json('status'))->toBe('created')
+        ->and(file_exists("{$this->scratch}/public/altimiser/a-loft-with-a-skylight-17.png"))->toBeTrue();
 });
 
 it('refuses with not_saved when the disk cannot be written to', function () {
