@@ -97,6 +97,8 @@ The body goes into the field an editor would write the page in: a Bard field, th
 
 The idea is recorded on the entry as `altimiser_idea`, so sending the same idea again rewrites its draft instead of adding a second one, but only while it is unpublished. A published draft is refused and left alone, and so is one whose file has changes nobody has committed. The entry is committed like any other change Altimiser makes. `GET /health` lists `content.draft` among its capabilities, which is how Altimiser knows an install can take drafts.
 
+A draft can carry up to four images, each already saved through `POST /assets` and named by its asset id. The featured one goes into the blueprint's image field (`featured_image`, `image`, `hero_image` and similar, or any assets field with image in its name, as long as it draws on the same container) and into Alt SEO's `alt_seo_social_image` where the blueprint has that field. Each body image goes directly under the `##` heading it belongs to: as an image in a Bard field with an image button, as a Markdown image in a Markdown field, and otherwise as `[IMAGE: file-name.jpg]` for an editor to place from the asset library. Nothing is refused for want of somewhere to put an image; the response's `message` says where it is instead. Photos the business has to supply arrive in the text as `[IMAGE GAP: ...]`. `GET /health` lists `content.draft_images` wherever it lists `content.images`.
+
 ## Images from the image tool
 
 ```

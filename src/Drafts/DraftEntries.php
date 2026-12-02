@@ -6,6 +6,7 @@ use AltDesign\Altimiser\Applying\ContentResolver;
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Applying\RecordFile;
 use Illuminate\Support\Str;
+use Statamic\Contracts\Assets\Asset;
 use Statamic\Facades\Collection as Collections;
 use Statamic\Facades\Entry as Entries;
 use Statamic\Facades\Site;
@@ -27,6 +28,9 @@ use Statamic\Fieldtypes\RowId;
  * The idea it came from is recorded on the entry, so sending the same idea
  * again rewrites its draft rather than adding a second one, but only while the
  * draft is still unpublished. Once somebody has published it, it is theirs.
+ *
+ * Its images arrive already in the asset library, named by their asset ids.
+ * One with nowhere to go is still in the library, and the response says where.
  */
 class DraftEntries
 {
@@ -34,10 +38,11 @@ class DraftEntries
         private ContentResolver $resolver,
         private GitRepository $git,
         private BodyField $body,
+        private DraftImages $images,
     ) {}
 
     /**
-     * @param  array{reference: string, title: string, meta_description?: ?string, body: string, collection?: ?string, expands?: ?string}  $draft
+     * @param  array{reference: string, title: string, meta_description?: ?string, body: string, collection?: ?string, expands?: ?string, images?: array<int, array{asset: string, place: string, alt?: ?string}>}  $draft
      * @return array<string, mixed>
      */
     public function store(array $draft): array
@@ -67,15 +72,23 @@ class DraftEntries
             return $this->refused('git_dirty', "{$file} has changes nobody has committed, which are somebody's work, so the draft was not rewritten over them.");
         }
 
+        [$images, $notes] = $this->images->find($draft['images'] ?? []);
+        $featured = collect($images)->firstWhere('place', 'featured');
+
         $body = $this->body->place(
             $this->describe($blueprint),
             $draft['body'],
             fn (string $html, string $field, ?string $set): array => $this->bard($blueprint, $field, $set, $html),
             app(RowId::class)->handle(),
+            $this->inBody($images),
         );
 
         if ($body === null) {
             return $this->refused('no_body_field', "The {$blueprint->title()} blueprint has no Bard, Markdown or page builder text field to write the draft into.");
+        }
+
+        if ($this->body->marked()) {
+            $notes[] = 'The body field cannot hold images, so each is marked in the text where it goes, for an editor to place from the asset library.';
         }
 
         $created = $entry === null;
@@ -101,6 +114,10 @@ class DraftEntries
             $entry->set($description, $draft['meta_description']);
         }
 
+        if ($featured !== null) {
+            $notes[] = $this->images->feature($entry, $blueprint, $featured['asset']);
+        }
+
         $entry->save();
 
         return [
@@ -108,8 +125,42 @@ class DraftEntries
             'id' => $entry->id(),
             'collection' => $collection->handle(),
             'edit_url' => $entry->editUrl(),
-            ...$this->commit($entry, $draft['title']),
+            ...$this->withNotes($this->commit($entry, $draft['title']), array_filter($notes)),
         ];
+    }
+
+    /**
+     * The body's images as BodyField places them: src as Bard stores an asset,
+     * url as a page links to it.
+     *
+     * @param  array<int, array{asset: Asset, place: string, alt: string}>  $images
+     * @return array<int, array{place: string, src: string, url: string, alt: string, filename: string}>
+     */
+    private function inBody(array $images): array
+    {
+        return collect($images)
+            ->reject(fn (array $image): bool => $image['place'] === 'featured')
+            ->map(fn (array $image): array => [
+                'place' => $image['place'],
+                'src' => 'asset::'.$image['asset']->id(),
+                'url' => (string) $image['asset']->url(),
+                'alt' => $image['alt'],
+                'filename' => $image['asset']->basename(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $commit
+     * @param  array<int, string>  $notes
+     * @return array<string, mixed>
+     */
+    private function withNotes(array $commit, array $notes): array
+    {
+        $message = implode(' ', array_filter([...$notes, $commit['message'] ?? null]));
+
+        return $message === '' ? $commit : [...$commit, 'message' => $message];
     }
 
     /**
@@ -123,11 +174,25 @@ class DraftEntries
         return $blueprint->fields()->all()
             ->map(fn (Field $field): array => array_filter([
                 'type' => $field->type(),
+                'images' => $this->takesImages($field),
                 'sets' => $field->type() === 'replicator' ? collect($field->fieldtype()->flattenedSetsConfig())
                     ->map(fn (array $set): array => (new Fields($set['fields'] ?? []))->all()->map(fn (Field $inner): string => $inner->type())->all())
                     ->all() : null,
+                'image_fields' => $field->type() === 'replicator' ? collect($field->fieldtype()->flattenedSetsConfig())
+                    ->map(fn (array $set): array => (new Fields($set['fields'] ?? []))->all()->filter(fn (Field $inner): bool => $this->takesImages($inner))->keys()->all())
+                    ->all() : null,
             ]))
             ->all();
+    }
+
+    /** A Bard field whose editor has an image button, which only works with a container to choose from. */
+    private function takesImages(Field $field): bool
+    {
+        if ($field->type() !== 'bard') {
+            return false;
+        }
+
+        return filled($field->fieldtype()->config('container')) && in_array('image', (array) $field->fieldtype()->config('buttons'), true);
     }
 
     /**
