@@ -100,7 +100,7 @@ function socialEntry(array $data = []): string
     return $entry->id();
 }
 
-function sendSocial(string $check, string $url, ?string $value, bool $revert = false, bool $dryRun = false): array
+function sendSocial(string $check, string $url, ?string $value, bool $revert = false, bool $dryRun = false, ?string $current = null): array
 {
     $body = json_encode([
         'dry_run' => $dryRun,
@@ -109,7 +109,7 @@ function sendSocial(string $check, string $url, ?string $value, bool $revert = f
             'check' => $check,
             'url' => $url,
             'target' => ['selector' => 'meta[property="og:image"]', 'attribute' => 'content'],
-            'current_value' => null,
+            'current_value' => $current,
             'suggested_value' => $value,
             'revert' => $revert,
         ]],
@@ -226,7 +226,7 @@ it('clears the site default on a revert with no value, and puts an earlier one b
     $id = socialImage('a-calm-harbour-14.png');
     socialSettings(['alt_seo_social_image_default' => 'altimiser/a-calm-harbour-14.png', 'alt_seo_meta_title_default' => '{title}']);
 
-    $cleared = sendSocial('social_image.site', 'https://example.test/', null, revert: true);
+    $cleared = sendSocial('social_image.site', 'https://example.test/', null, revert: true, current: $id);
 
     expect($cleared['status'])->toBe('applied')
         ->and($cleared['from'])->toBe($id)
@@ -236,11 +236,27 @@ it('clears the site default on a revert with no value, and puts an earlier one b
     $earlier = socialImage('earlier.png');
     socialSettings(['alt_seo_social_image_default' => 'altimiser/a-calm-harbour-14.png']);
 
-    $restored = sendSocial('social_image.site', 'https://example.test/', $earlier, revert: true);
+    $restored = sendSocial('social_image.site', 'https://example.test/', $earlier, revert: true, current: $id);
 
     expect($restored['from'])->toBe($id)
         ->and($restored['to'])->toBe($earlier)
         ->and(socialSettings()['alt_seo_social_image_default'])->toBe('altimiser/earlier.png');
+});
+
+it('leaves a default or a page image changed since alone on a revert', function () {
+    $ours = socialImage('a-calm-harbour-14.png');
+    socialImage('their-own.png');
+    socialSettings(['alt_seo_social_image_default' => 'altimiser/their-own.png']);
+    socialPageBlueprint();
+    $entry = socialEntry(['alt_seo_social_image' => 'altimiser/their-own.png']);
+
+    $site = sendSocial('social_image.site', 'https://example.test/', null, revert: true, current: $ours);
+    $page = sendSocial('social_image.page', 'https://example.test/about', null, revert: true, current: $ours);
+
+    expect($site)->toMatchArray(['status' => 'skipped', 'reason' => 'value_changed'])
+        ->and($page)->toMatchArray(['status' => 'skipped', 'reason' => 'value_changed'])
+        ->and(socialSettings()['alt_seo_social_image_default'])->toBe('altimiser/their-own.png')
+        ->and(Entry::find($entry)->get('alt_seo_social_image'))->toBe('altimiser/their-own.png');
 });
 
 it('reports a clearing revert as already applied when there is no default', function () {
@@ -278,13 +294,13 @@ it('sets a page image and puts the earlier one back on a revert', function () {
         ->and($result['location'])->toMatchArray(['type' => 'entry', 'id' => $entry, 'collection' => 'pages', 'field' => 'alt_seo_social_image'])
         ->and(Entry::find($entry)->get('alt_seo_social_image'))->toBe('altimiser/a-calm-harbour-14.png');
 
-    $cleared = sendSocial('social_image.page', 'https://example.test/about', null, revert: true);
+    $cleared = sendSocial('social_image.page', 'https://example.test/about', null, revert: true, current: $id);
 
     expect($cleared['from'])->toBe($id)
         ->and(Entry::find($entry)->get('alt_seo_social_image'))->toBeNull();
 
     $earlier = socialImage('earlier.png');
-    $restored = sendSocial('social_image.page', 'https://example.test/about', $earlier, revert: true);
+    $restored = sendSocial('social_image.page', 'https://example.test/about', $earlier, revert: true, current: null);
 
     expect($restored['status'])->toBe('applied')
         ->and(Entry::find($entry)->get('alt_seo_social_image'))->toBe('altimiser/earlier.png');

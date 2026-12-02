@@ -83,8 +83,10 @@ class SocialImageApplier implements Applier
             return ChangeResult::alreadyApplied($change->id, $location, $to === null ? 'The default sharing image is already empty.' : 'The default sharing image is already this image.');
         }
 
-        if ($from !== null && ! $change->revert) {
-            return ChangeResult::skipped($change->id, 'default_present', 'The site already has a default sharing image, which was left in place.');
+        if ($from !== $this->expected($change)) {
+            return $change->revert
+                ? ChangeResult::skipped($change->id, 'value_changed', 'The default sharing image has changed since, so it was left in place.')
+                : ChangeResult::skipped($change->id, 'default_present', 'The site already has a default sharing image, which was left in place.');
         }
 
         $blocked = $this->gitBlocker($this->existingSettingsFile());
@@ -151,7 +153,7 @@ class SocialImageApplier implements Applier
             return ChangeResult::alreadyApplied($change->id, $location, $to === null ? 'The sharing image is already empty.' : 'The sharing image is already this image.');
         }
 
-        if ($from !== null && ! $change->revert) {
+        if ($from !== $this->expected($change)) {
             return ChangeResult::skipped($change->id, 'value_changed', "The {$this->pageField} field holds a different image, which was left in place.");
         }
 
@@ -183,6 +185,12 @@ class SocialImageApplier implements Applier
         }
 
         return ChangeResult::applied($change->id, [...$location, ...$committed], $from, $to);
+    }
+
+    /** The image the change expects to find in place, which for a new one is none. */
+    private function expected(ChangeRequest $change): ?string
+    {
+        return blank($change->currentValue) ? null : $change->currentValue;
     }
 
     /** The asset to set, null when the change clears the field, or the result that refuses it. */
