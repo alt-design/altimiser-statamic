@@ -637,3 +637,18 @@ it('still clears a field holding exactly what was written on a revert', function
     expect($result['status'])->toBe('applied')
         ->and(Entry::find($entry)->get('alt_seo_meta_description'))->toBeNull();
 });
+
+it('reads Alt SEO before 1.7 from its old file, even where Statamic has addon settings', function () {
+    expect((new AltSeoSettings(AltSeoBefore17Settings::class))->source())->toBe(AltSeoSettings::LEGACY)
+        ->and((new AltSeoSettings(AltSeoFrom17Settings::class))->source())->toBe(AltSeoSettings::RESOURCES);
+});
+
+class AltSeoBefore17Settings {}
+
+class AltSeoFrom17Settings
+{
+    public static function addonSettingsSupported(): bool
+    {
+        return true;
+    }
+}

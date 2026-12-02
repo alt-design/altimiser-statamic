@@ -36,6 +36,9 @@ class AltSeoSettings
 
     private ?string $source = null;
 
+    /** @param  class-string  $settingsHelper  Alt SEO's class for reading its settings */
+    public function __construct(private string $settingsHelper = Data::class) {}
+
     /** One of legacy, resources, database or unknown. */
     public function source(): string
     {
@@ -123,16 +126,16 @@ class AltSeoSettings
         return $repository instanceof EloquentSettingsRepository ? self::DATABASE : self::UNKNOWN;
     }
 
+    /**
+     * Whether Alt SEO reads addon settings. Only 1.7 onwards does, and says so;
+     * an earlier one reads the old file even where Statamic has addon settings.
+     */
     private function addonSettingsSupported(): bool
     {
         try {
-            if (class_exists(Data::class) && method_exists(Data::class, 'addonSettingsSupported')) {
-                return Data::addonSettingsSupported();
-            }
-
-            $addon = Addon::get($this->package);
-
-            return $addon !== null && method_exists($addon, 'settings');
+            return class_exists($this->settingsHelper)
+                && method_exists($this->settingsHelper, 'addonSettingsSupported')
+                && $this->settingsHelper::addonSettingsSupported();
         } catch (Throwable) {
             return false;
         }
