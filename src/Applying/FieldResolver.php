@@ -51,6 +51,10 @@ class FieldResolver
             ? $this->fieldHoldingValue($change->currentValue, $data, $candidates, $variables)
             : FieldMatch::failed('no_match', 'There is no written value to look for.');
 
+        if ($match->matched() && $match->flattensTemplate) {
+            $match = FieldMatch::failed('no_match', "The {$match->field} field holds a template rather than what was written.");
+        }
+
         if ($match->matched() || $match->reason === 'ambiguous') {
             return $match;
         }

@@ -64,6 +64,14 @@ class ContentApplier implements Applier
             return ChangeResult::skipped($change->id, $match->reason, $match->message);
         }
 
+        if ($change->clearsField() && $match->field === 'title') {
+            return ChangeResult::skipped(
+                $change->id,
+                'not_clearable',
+                'The title names the page across the site, so a revert does not clear it.',
+            );
+        }
+
         if ($match->empty) {
             return ChangeResult::alreadyApplied(
                 $change->id,

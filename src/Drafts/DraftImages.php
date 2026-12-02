@@ -102,11 +102,16 @@ class DraftImages
     }
 
     /** Whether the field draws on the image's container, which a field naming none does only on a site with one. */
-    private function holds(Field $field, Asset $asset): bool
+    public function holds(Field $field, Asset $asset): bool
+    {
+        return $this->containerOf($field) === $asset->containerHandle();
+    }
+
+    /** The container handle the field draws on, or null when it names none and the site has several. */
+    public function containerOf(Field $field): ?string
     {
         $containers = AssetContainers::all();
-        $container = $field->get('container') ?? ($containers->count() === 1 ? $containers->first()->handle() : null);
 
-        return $container === $asset->containerHandle();
+        return $field->get('container') ?? ($containers->count() === 1 ? $containers->first()->handle() : null);
     }
 }

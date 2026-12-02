@@ -116,13 +116,11 @@ class ImageAssets
         }
     }
 
+    /** Takes away the file and any record of it, so a failed save leaves nothing to be mistaken for a saved image. */
     private function discard(AssetContainer $container, Asset $asset): void
     {
-        try {
-            $container->disk()->delete($asset->path());
-        } catch (Throwable) {
-            return;
-        }
+        rescue(fn () => $asset->deleteQuietly(), report: false);
+        rescue(fn () => $container->disk()->delete($asset->path()), report: false);
     }
 
     private function exceedsPixelLimit(string $bytes): bool
@@ -170,7 +168,7 @@ class ImageAssets
             }
 
             if ($saved?->get('altimiser_image') === $reference) {
-                return [$saved, true];
+                return [$saved, $container->disk()->exists($path)];
             }
         }
     }

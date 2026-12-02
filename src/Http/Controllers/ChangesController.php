@@ -9,6 +9,7 @@ use AltDesign\Altimiser\Applying\ChangeResult;
 use AltDesign\Altimiser\Applying\ContentApplier;
 use AltDesign\Altimiser\Applying\LinkApplier;
 use AltDesign\Altimiser\Applying\RobotsApplier;
+use AltDesign\Altimiser\Applying\SocialImageApplier;
 use AltDesign\Altimiser\Applying\TemplateApplier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class ChangesController
             app(ContentApplier::class),
             app(LinkApplier::class),
             app(AssetApplier::class),
+            app(SocialImageApplier::class),
             app(RobotsApplier::class),
             app(TemplateApplier::class),
         ]);
@@ -57,6 +59,7 @@ class ChangesController
                 'check' => ['required', 'string'],
                 'url' => ['required', 'string'],
                 'target' => ['array'],
+                'revert' => ['boolean'],
                 'current_value' => ['nullable', 'string'],
                 // Nullable by design: a receiver may know how to compute the value
                 // itself, so the absence of a suggestion is not a malformed change.
