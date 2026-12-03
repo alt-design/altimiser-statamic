@@ -89,7 +89,9 @@ The receiver used to ask a model to make the edits the literal patcher could not
 
 That work now happens in Altimiser, in a GitHub Actions run against the client's own repository, where an agent has the whole checkout to read. What comes back is a unified diff, reviewed by a person in Altimiser, and sent here as one request.
 
-The run itself is `.github/workflows/agent-codex.yml` or `agent-claude.yml` in this repository. Each site's `altimiser.yml` is a short caller that passes the brief and the site's own API key, so the model, the agent version and its flags are changed here. Callers point at `main`, so a change merged here applies on every site's next run, with no release.
+The run itself is `.github/workflows/agent-claude.yml` or `agent-codex.yml` in this repository. Each site's `altimiser.yml` is a short caller that passes the brief, so the model, the agent version and its flags are changed here. Callers point at `main`, so a change merged here applies on every site's next run, with no release.
+
+The Claude run needs no API key in the site's repository. It asks GitHub for an identity token and trades it with Anthropic for one that lasts an hour at most, through workload identity federation. Anthropic's federation rule only accepts the token when it comes from this workflow and Altimiser dispatched the run, so the caller grants `id-token: write` and passes no secrets. The Codex run still takes the site's `OPENAI_API_KEY`.
 
 ```
 POST /!/altimiser/patch

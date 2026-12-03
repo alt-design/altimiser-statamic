@@ -2,6 +2,11 @@
 # agent and its flags change here once rather than in every site's repository.
 # Nothing is committed: the diff goes back to Altimiser as an artifact, to be
 # reviewed and applied through the addon.
+#
+# No API key is stored in any site's repository. The run trades GitHub's
+# identity token for a short-lived Anthropic token through workload identity
+# federation, and the federation rule only accepts this workflow when Altimiser
+# dispatched it. The caller has to grant id-token: write for that.
 name: Altimiser agent (Claude)
 
 on:
@@ -10,17 +15,25 @@ on:
       brief:
         type: string
         required: true
-    secrets:
-      ANTHROPIC_API_KEY:
-        required: true
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   fix:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      ANTHROPIC_ORGANIZATION_ID: ORGANIZATION_ID
+      ANTHROPIC_FEDERATION_RULE_ID: FEDERATION_RULE_ID
+      ANTHROPIC_SERVICE_ACCOUNT_ID: SERVICE_ACCOUNT_ID
+      ANTHROPIC_IDENTITY_TOKEN_FILE: /tmp/anthropic-identity
 
     steps:
       # Statamic's git automation commits form submissions and user accounts,
@@ -43,14 +56,25 @@ jobs:
       - name: Install the agent
         run: npm install -g @anthropic-ai/claude-code
 
+      - name: Fetch an identity token for Anthropic
+        run: |
+          curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+            | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+
+      - name: Show the identity token's claims
+        run: |
+          jq -R 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | . + ("=" * ((4 - length % 4) % 4)) | @base64d | fromjson
+            | {lifetime_seconds: (.exp - .iat), aud, repository, repository_owner_id, job_workflow_ref, event_name, actor, actor_id}' \
+            "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+
       - name: Look at the findings
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BRIEF: ${{ inputs.brief }}
         run: |
           claude --print "$BRIEF" \
             --output-format json \
-            --model claude-opus-5 \
+            --model claude-opus-5-5 \
             --permission-mode acceptEdits \
             --allowedTools Read Grep Glob Edit Write \
             --disallowedTools Bash WebFetch WebSearch Task \
