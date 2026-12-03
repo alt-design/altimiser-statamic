@@ -83,6 +83,22 @@ jobs:
             --strict-mcp-config \
             > /tmp/agent.json
 
+      - name: Show why the agent stopped
+        if: failure()
+        run: |
+          cat /tmp/agent.json || true
+          curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > /tmp/retry-identity
+          jq -n --rawfile jwt /tmp/retry-identity '{
+            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            assertion: ($jwt | rtrimstr("\n")),
+            federation_rule_id: env.ANTHROPIC_FEDERATION_RULE_ID,
+            organization_id: env.ANTHROPIC_ORGANIZATION_ID,
+            service_account_id: env.ANTHROPIC_SERVICE_ACCOUNT_ID,
+            workspace_id: env.ANTHROPIC_WORKSPACE_ID
+          }' | curl -sS https://api.anthropic.com/v1/oauth/token -H "content-type: application/json" --data @- \
+            | jq 'del(.access_token, .refresh_token)'
+
       - name: Take the diff
         run: |
           git add -A
