@@ -57,17 +57,14 @@ jobs:
       - name: Install the agent
         run: npm install -g @anthropic-ai/claude-code
 
+      # GitHub's token lasts five minutes and Anthropic's at most twice what
+      # was left of it, so an agent run has about ten minutes. Runs take about
+      # one. A longer one would need this fetched again in a background loop.
       - name: Fetch an identity token for Anthropic
         run: |
           curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
             | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE"
-
-      - name: Show the identity token's claims
-        run: |
-          jq -R 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | . + ("=" * ((4 - length % 4) % 4)) | @base64d | fromjson
-            | {lifetime_seconds: (.exp - .iat), aud, repository, repository_owner_id, job_workflow_ref, event_name, actor, actor_id}' \
-            "$ANTHROPIC_IDENTITY_TOKEN_FILE"
 
       - name: Look at the findings
         env:
@@ -83,21 +80,11 @@ jobs:
             --strict-mcp-config \
             > /tmp/agent.json
 
+      # The agent writes its errors, a refused token exchange among them, to
+      # its output file rather than the log.
       - name: Show why the agent stopped
         if: failure()
-        run: |
-          cat /tmp/agent.json || true
-          curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > /tmp/retry-identity
-          jq -n --rawfile jwt /tmp/retry-identity '{
-            grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-            assertion: ($jwt | rtrimstr("\n")),
-            federation_rule_id: env.ANTHROPIC_FEDERATION_RULE_ID,
-            organization_id: env.ANTHROPIC_ORGANIZATION_ID,
-            service_account_id: env.ANTHROPIC_SERVICE_ACCOUNT_ID,
-            workspace_id: env.ANTHROPIC_WORKSPACE_ID
-          }' | curl -sS https://api.anthropic.com/v1/oauth/token -H "content-type: application/json" --data @- \
-            | jq 'del(.access_token, .refresh_token)'
+        run: jq -r '.result // .' /tmp/agent.json || true
 
       - name: Take the diff
         run: |
