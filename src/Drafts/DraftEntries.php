@@ -76,11 +76,12 @@ class DraftEntries
         $featured = collect($images)->firstWhere('place', 'featured');
 
         $inBody = $this->inBody($images);
+        $alts = array_column($inBody, 'alt', 'src');
 
         $body = $this->body->place(
             $this->describe($blueprint),
             $draft['body'],
-            fn (string $html, string $field, ?string $set): array => $this->withAlt($this->bard($blueprint, $field, $set, $html), $inBody),
+            fn (string $html, string $field, ?string $set): array => $this->withAlt($this->bard($blueprint, $field, $set, $html), $alts),
             app(RowId::class)->handle(),
             $inBody,
         );
@@ -215,14 +216,12 @@ class DraftEntries
      * drops because the node's parser reads only the address.
      *
      * @param  array<int, mixed>  $nodes
-     * @param  array<int, array{src: string, alt: string}>  $images
+     * @param  array<string, string>  $alts  each image's alt text by its src
      * @return array<int, mixed>
      */
-    private function withAlt(array $nodes, array $images): array
+    private function withAlt(array $nodes, array $alts): array
     {
-        $alts = array_column($images, 'alt', 'src');
-
-        return array_map(function (mixed $node) use ($alts, $images): mixed {
+        return array_map(function (mixed $node) use ($alts): mixed {
             if (! is_array($node)) {
                 return $node;
             }
@@ -236,7 +235,7 @@ class DraftEntries
             }
 
             if (is_array($node['content'] ?? null)) {
-                $node['content'] = $this->withAlt($node['content'], $images);
+                $node['content'] = $this->withAlt($node['content'], $alts);
             }
 
             return $node;

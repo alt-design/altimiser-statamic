@@ -2,7 +2,6 @@
 
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Tests\Panel\PanelTestCase;
-use BadMethodCallException;
 use Illuminate\Cache\ArrayLock;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -452,11 +451,6 @@ class HeldLock extends ArrayLock
 
 class StoreWithoutLocks implements Store
 {
-    public function lock($name, $seconds = 0, $owner = null)
-    {
-        throw new BadMethodCallException('This cache store does not support locks.');
-    }
-
     public function get($key)
     {
         return null;

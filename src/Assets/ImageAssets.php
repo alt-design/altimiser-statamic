@@ -4,7 +4,7 @@ namespace AltDesign\Altimiser\Assets;
 
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Applying\RecordFile;
-use BadMethodCallException;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
@@ -54,11 +54,11 @@ class ImageAssets
             return $this->refused('no_container', 'This site has no usable asset container to save images into: none called "'.config('altimiser.assets.container').'", or it is private or cannot be written to. Set ALTIMISER_ASSET_CONTAINER to the handle of a public one.');
         }
 
-        try {
-            $lock = Cache::lock($this->lockName($container, $image['filename']), 30);
-        } catch (BadMethodCallException) {
+        if (! Cache::getStore() instanceof LockProvider) {
             return $this->refused('lock_unavailable', "This site's cache store cannot take locks, which saving an image needs so that two images cannot write to one file. Use a cache store that supports locks, such as file, database or redis.");
         }
+
+        $lock = Cache::lock($this->lockName($container, $image['filename']), 30);
 
         try {
             $lock->block(10);
