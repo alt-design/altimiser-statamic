@@ -4,6 +4,8 @@ namespace AltDesign\Altimiser\Assets;
 
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Applying\RecordFile;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Statamic\Contracts\Assets\Asset;
@@ -46,21 +48,46 @@ class ImageAssets
      */
     public function store(array $image): array
     {
-        return Cache::lock("altimiser.asset.{$image['reference']}", 30)->block(10, fn (): array => $this->storeLocked($image));
-    }
-
-    /**
-     * @param  array{reference: string, filename: string, mime_type: string, data: string, alt: string}  $image
-     * @return array<string, mixed>
-     */
-    private function storeLocked(array $image): array
-    {
         $container = $this->containers->resolve();
 
         if ($container === null) {
             return $this->refused('no_container', 'This site has no usable asset container to save images into: none called "'.config('altimiser.assets.container').'", or it is private or cannot be written to. Set ALTIMISER_ASSET_CONTAINER to the handle of a public one.');
         }
 
+        if (! Cache::getStore() instanceof LockProvider) {
+            return $this->refused('lock_unavailable', "This site's cache store cannot take locks, which saving an image needs so that two images cannot write to one file. Use a cache store that supports locks, such as file, database or redis.");
+        }
+
+        $lock = Cache::lock($this->lockName($container, $image['filename']), 30);
+
+        try {
+            $lock->block(10);
+        } catch (LockTimeoutException) {
+            return $this->refused('busy', 'Another image with this file name is being saved. Try again in a moment.');
+        }
+
+        try {
+            return $this->storeLocked($container, $image);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** One lock for every image that could take the same path, whichever reference it carries. */
+    private function lockName(AssetContainer $container, string $filename): string
+    {
+        $folder = trim((string) config('altimiser.assets.folder'), '/');
+        $path = $folder === '' ? $filename : "{$folder}/{$filename}";
+
+        return 'altimiser.asset.'.sha1("{$container->handle()}::{$path}");
+    }
+
+    /**
+     * @param  array{reference: string, filename: string, mime_type: string, data: string, alt: string}  $image
+     * @return array<string, mixed>
+     */
+    private function storeLocked(AssetContainer $container, array $image): array
+    {
         $bytes = (string) base64_decode($image['data'], true);
 
         if (! $this->isImageOfType($bytes, $image['mime_type'], $image['filename'])) {

@@ -2,6 +2,10 @@
 
 use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Tests\Panel\PanelTestCase;
+use Illuminate\Cache\ArrayLock;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -406,4 +410,137 @@ it('returns the existing asset when the listing is stale but the file is there',
     Cache::flush();
 
     expect(postSigned('assets', imagePayload())->json('status'))->toBe('existing');
+});
+
+/** @param  class-string<Store>  $store */
+function cacheStoreOf(string $store): void
+{
+    Cache::extend('altimiser_test', fn () => Cache::repository(new $store));
+    config()->set('cache.stores.altimiser_test', ['driver' => 'altimiser_test']);
+    config()->set('cache.default', 'altimiser_test');
+}
+
+class LockRecordingStore extends ArrayStore
+{
+    /** @var array<int, string> */
+    public static array $names = [];
+
+    public function lock($name, $seconds = 0, $owner = null)
+    {
+        self::$names[] = $name;
+
+        return parent::lock($name, $seconds, $owner);
+    }
+}
+
+class StoreWithHeldLocks extends ArrayStore
+{
+    public function lock($name, $seconds = 0, $owner = null)
+    {
+        return new HeldLock($this, $name, $seconds, $owner);
+    }
+}
+
+class HeldLock extends ArrayLock
+{
+    public function block($seconds, $callback = null)
+    {
+        throw new LockTimeoutException;
+    }
+}
+
+class StoreWithoutLocks implements Store
+{
+    public function get($key)
+    {
+        return null;
+    }
+
+    public function many(array $keys)
+    {
+        return array_fill_keys($keys, null);
+    }
+
+    public function put($key, $value, $seconds)
+    {
+        return true;
+    }
+
+    public function putMany(array $values, $seconds)
+    {
+        return true;
+    }
+
+    public function increment($key, $value = 1)
+    {
+        return false;
+    }
+
+    public function decrement($key, $value = 1)
+    {
+        return false;
+    }
+
+    public function forever($key, $value)
+    {
+        return true;
+    }
+
+    public function touch($key, $seconds)
+    {
+        return true;
+    }
+
+    public function forget($key)
+    {
+        return true;
+    }
+
+    public function flush()
+    {
+        return true;
+    }
+
+    public function getPrefix()
+    {
+        return '';
+    }
+}
+
+it('takes the same lock for two different images with one file name, and another for a different name', function () {
+    imageContainer();
+    cacheStoreOf(LockRecordingStore::class);
+    LockRecordingStore::$names = [];
+
+    postSigned('assets', imagePayload())->assertOk();
+    postSigned('assets', imagePayload(['reference' => 'generated-image-18', 'data' => base64_encode(pngBytes(8))]))->assertOk();
+    postSigned('assets', imagePayload(['reference' => 'generated-image-19', 'filename' => 'a-different-name-19.png']))->assertOk();
+
+    $names = array_values(array_filter(LockRecordingStore::$names, fn (string $name): bool => str_starts_with($name, 'altimiser.asset.')));
+
+    expect($names)->toHaveCount(3)
+        ->and($names[0])->toBe($names[1])
+        ->and($names[2])->not->toBe($names[0]);
+});
+
+it('refuses with lock_unavailable when the cache store cannot take locks', function () {
+    imageContainer();
+    cacheStoreOf(StoreWithoutLocks::class);
+
+    $response = postSigned('assets', imagePayload())->assertOk();
+
+    expect($response->json('status'))->toBe('refused')
+        ->and($response->json('reason'))->toBe('lock_unavailable')
+        ->and(file_exists("{$this->scratch}/public/altimiser/a-loft-with-a-skylight-17.png"))->toBeFalse();
+});
+
+it('refuses with busy when the lock is still held after the wait', function () {
+    imageContainer();
+    cacheStoreOf(StoreWithHeldLocks::class);
+
+    $response = postSigned('assets', imagePayload())->assertOk();
+
+    expect($response->json('status'))->toBe('refused')
+        ->and($response->json('reason'))->toBe('busy')
+        ->and(file_exists("{$this->scratch}/public/altimiser/a-loft-with-a-skylight-17.png"))->toBeFalse();
 });

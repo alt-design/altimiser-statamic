@@ -152,7 +152,7 @@ class SocialImageApplier implements Applier
         }
 
         $raw = $entry->get($this->pageField);
-        $current = $this->path($raw);
+        $current = $this->path($entry->value($this->pageField));
         $container = $this->images->containerOf($field) ?? $asset?->containerHandle() ?? $this->settingsContainer($this->store->read());
         $from = $current === null ? null : "{$container}::{$current}";
         $to = $asset?->id();
