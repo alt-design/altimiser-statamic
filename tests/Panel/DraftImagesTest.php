@@ -118,8 +118,20 @@ it('puts the featured image in the image field and a body image under its headin
         ->and($draft->get('featured_image'))->toBe('altimiser/a-bright-loft-12.png')
         ->and($draft->get('gallery'))->toBeNull()
         ->and($content->pluck('type')->all())->toBe(['paragraph', 'heading', 'paragraph', 'paragraph'])
-        ->and($content[2]['content'][0])->toBe(['type' => 'image', 'attrs' => ['src' => "asset::{$calendar}"]])
+        ->and($content[2]['content'][0])->toBe(['type' => 'image', 'attrs' => ['src' => "asset::{$calendar}", 'alt' => 'A calendar']])
         ->and($draft->published())->toBeFalse();
+});
+
+it('shows the alt text sent with a body image in Bard, not the one on the asset', function () {
+    pagesBlueprint(['content' => ['type' => 'bard', 'container' => 'assets']]);
+    $calendar = libraryImage('a-calendar-13.png');
+
+    sendDraft([['asset' => $calendar, 'place' => 'How long it takes', 'alt' => 'A calendar']]);
+
+    $html = (string) savedDraft()->augmentedValue('content')->value();
+
+    expect($html)->toContain('alt="A calendar"')
+        ->and($html)->not->toContain('A loft room');
 });
 
 it('links a body image in Markdown, and says where the featured image is when there is no field for it', function () {

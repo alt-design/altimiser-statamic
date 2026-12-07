@@ -75,12 +75,14 @@ class DraftEntries
         [$images, $notes] = $this->images->find($draft['images'] ?? []);
         $featured = collect($images)->firstWhere('place', 'featured');
 
+        $inBody = $this->inBody($images);
+
         $body = $this->body->place(
             $this->describe($blueprint),
             $draft['body'],
-            fn (string $html, string $field, ?string $set): array => $this->bard($blueprint, $field, $set, $html),
+            fn (string $html, string $field, ?string $set): array => $this->withAlt($this->bard($blueprint, $field, $set, $html), $inBody),
             app(RowId::class)->handle(),
-            $this->inBody($images),
+            $inBody,
         );
 
         if ($body === null) {
@@ -206,6 +208,39 @@ class DraftEntries
         $field = $set === null ? $blueprint->field($handle) : $this->fieldInSet($blueprint, $set, $handle);
 
         return (new Augmentor($field->fieldtype()))->renderHtmlToProsemirror($html)['content'] ?? [];
+    }
+
+    /**
+     * Puts each image's alt text on its node, which the conversion from HTML
+     * drops because the node's parser reads only the address.
+     *
+     * @param  array<int, mixed>  $nodes
+     * @param  array<int, array{src: string, alt: string}>  $images
+     * @return array<int, mixed>
+     */
+    private function withAlt(array $nodes, array $images): array
+    {
+        $alts = array_column($images, 'alt', 'src');
+
+        return array_map(function (mixed $node) use ($alts, $images): mixed {
+            if (! is_array($node)) {
+                return $node;
+            }
+
+            if (($node['type'] ?? null) === 'image') {
+                $alt = $alts[(string) ($node['attrs']['src'] ?? '')] ?? null;
+
+                if (filled($alt)) {
+                    $node['attrs']['alt'] = $alt;
+                }
+            }
+
+            if (is_array($node['content'] ?? null)) {
+                $node['content'] = $this->withAlt($node['content'], $images);
+            }
+
+            return $node;
+        }, $nodes);
     }
 
     private function fieldInSet(Blueprint $blueprint, string $set, string $handle): ?Field

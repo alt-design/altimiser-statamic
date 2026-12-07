@@ -10,6 +10,7 @@ use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
+use Statamic\Facades\Site;
 use Statamic\Facades\Stache;
 use Statamic\Facades\YAML;
 
@@ -308,6 +309,37 @@ it('sets a page image and puts the earlier one back on a revert', function () {
 
     expect($restored['status'])->toBe('applied')
         ->and(Entry::find($entry)->get('alt_seo_social_image'))->toBe('altimiser/earlier.png');
+});
+
+it('reads a localised page image through its origin, and a revert leaves the localisation with no value of its own', function () {
+    $sites = [
+        'fr' => ['name' => 'French', 'locale' => 'fr_FR', 'url' => '/'],
+        'en' => ['name' => 'English', 'locale' => 'en_GB', 'url' => '/en/'],
+    ];
+    config()->set('statamic.system.multisite', true);
+    Site::setSites($sites);
+    Stache::sites(array_keys($sites));
+    Collection::make('pages')->routes(['fr' => '/{slug}', 'en' => '/en/{slug}'])->sites(['fr', 'en'])->save();
+    socialPageBlueprint();
+    $inherited = socialImage('inherited.png');
+    $chosen = socialImage('chosen.png');
+    $origin = Entry::make()->collection('pages')->locale('en')->slug('about')->data(['title' => 'About', 'alt_seo_social_image' => 'altimiser/inherited.png']);
+    $origin->save();
+    $localised = Entry::make()->collection('pages')->locale('fr')->origin($origin)->slug('about')->data(['title' => 'A propos']);
+    $localised->save();
+
+    $result = sendSocial('social_image.page', 'https://example.test/about', $chosen, current: $inherited);
+
+    expect($result['status'])->toBe('applied')
+        ->and($result['from'])->toBe($inherited)
+        ->and(Entry::find($localised->id())->get('alt_seo_social_image'))->toBe('altimiser/chosen.png');
+
+    $reverted = sendSocial('social_image.page', 'https://example.test/about', null, revert: true, current: $chosen);
+    $after = Entry::find($localised->id());
+
+    expect($reverted['status'])->toBe('applied')
+        ->and($after->get('alt_seo_social_image'))->toBeNull()
+        ->and($after->value('alt_seo_social_image'))->toBe('altimiser/inherited.png');
 });
 
 it('reports a page already holding the image as already applied', function () {
