@@ -21,8 +21,17 @@ class GitRepository
         return (bool) config('altimiser.git.enabled');
     }
 
+    /**
+     * With git off, nothing here starts a process: hosts that turn git off often
+     * do so because web PHP cannot start one at all (proc_open disabled), and the
+     * health report asks on every connection. Off reads as "not a repository".
+     */
     public function isAvailable(): bool
     {
+        if ($this->off()) {
+            return false;
+        }
+
         return $this->run(['rev-parse', '--is-inside-work-tree'])->successful();
     }
 
@@ -33,6 +42,10 @@ class GitRepository
      */
     public function isClean(string $relativePath): bool
     {
+        if ($this->off()) {
+            return false;
+        }
+
         $status = $this->run(['status', '--porcelain', '--', $relativePath]);
 
         return $status->successful() && trim($status->output()) === '';
@@ -50,6 +63,10 @@ class GitRepository
      */
     public function commit(string|array $relativePath, string $message): ?string
     {
+        if ($this->off()) {
+            return null;
+        }
+
         $paths = array_values((array) $relativePath);
 
         if (! $this->run(['add', '--', ...$paths])->successful()) {
@@ -77,7 +94,7 @@ class GitRepository
 
     public function push(): bool
     {
-        if (! config('altimiser.git.push')) {
+        if ($this->off() || ! config('altimiser.git.push')) {
             return false;
         }
 
@@ -94,6 +111,10 @@ class GitRepository
     /** Used to tell "somebody else committed this" from "nothing was written". */
     public function head(): ?string
     {
+        if ($this->off()) {
+            return null;
+        }
+
         $sha = $this->run(['rev-parse', 'HEAD']);
 
         return $sha->successful() ? trim($sha->output()) : null;
@@ -101,6 +122,10 @@ class GitRepository
 
     public function currentBranch(): ?string
     {
+        if ($this->off()) {
+            return null;
+        }
+
         $branch = $this->run(['rev-parse', '--abbrev-ref', 'HEAD']);
 
         if (! $branch->successful()) {
@@ -114,13 +139,26 @@ class GitRepository
 
     public function resetFile(string $relativePath): void
     {
+        if ($this->off()) {
+            return;
+        }
+
         $this->run(['checkout', '--', $relativePath]);
     }
 
     /** Takes a file out of the index, leaving the working copy as it is. */
     public function unstage(string $relativePath): void
     {
+        if ($this->off()) {
+            return;
+        }
+
         $this->run(['reset', '--quiet', '--', $relativePath]);
+    }
+
+    private function off(): bool
+    {
+        return ! $this->enabled();
     }
 
     /** @return array{0: string, 1: string} */
