@@ -29,10 +29,38 @@ class StoredMarkup
             return new self($entry, null, $collections, $own);
         }
 
+        if (self::isInherited($entry)) {
+            return null;
+        }
+
         $collection = method_exists($entry, 'collection') ? $entry->collection() : null;
         $injected = is_object($collection) ? $collection->cascade(self::$field) : null;
 
         return self::textIn($injected) === null ? null : new self($entry, $collection, $collections, $injected);
+    }
+
+    /** Whether a translation takes its markup from the entry it was made from, ahead of anything its collection injects. */
+    private static function isInherited(object $entry): bool
+    {
+        $origin = method_exists($entry, 'origin') ? $entry->origin() : null;
+
+        return $origin !== null && (self::textIn($origin->get(self::$field)) !== null || self::isInherited($origin));
+    }
+
+    /**
+     * The published entries whose pages change with this markup, where it is the collection's.
+     *
+     * @return array<int, object>
+     */
+    public function sharedBy(): array
+    {
+        if ($this->collection === null) {
+            return [];
+        }
+
+        return $this->collection->queryEntries()->where('published', true)->get()
+            ->filter(fn (object $entry): bool => self::for($entry, $this->collections)?->collection !== null)
+            ->all();
     }
 
     public function text(): string

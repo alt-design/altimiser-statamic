@@ -103,11 +103,31 @@ class SchemaApplier implements Applier
         }
 
         $node = $change->target['node'];
+        $additions = (string) json_encode($properties);
+        $block = $this->merger->merge($markup->text(), $node['type'], is_string($node['id'] ?? null) ? $node['id'] : null, $additions);
 
-        return [
-            $this->merger->merge($markup->text(), $node['type'], is_string($node['id'] ?? null) ? $node['id'] : null, (string) json_encode($properties)),
-            $leftOut,
-        ];
+        if ($block !== $markup->text()) {
+            $this->assertRendersOnEveryPage($additions, $markup);
+        }
+
+        return [$block, $leftOut];
+    }
+
+    /** @throws CannotMergeMarkup */
+    private function assertRendersOnEveryPage(string $additions, StoredMarkup $markup): void
+    {
+        if (! str_contains($additions, '{{')) {
+            return;
+        }
+
+        foreach ($markup->sharedBy() as $entry) {
+            if ($this->renderer->render($additions, $entry) === null) {
+                throw new CannotMergeMarkup(
+                    'breaks_markup',
+                    'The collection shares this markup, and a value on another of its pages has a quotation mark or a line break in it, which would break the markup there.',
+                );
+            }
+        }
     }
 
     /** @throws CannotMergeMarkup */

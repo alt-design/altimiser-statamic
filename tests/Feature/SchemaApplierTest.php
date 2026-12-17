@@ -9,6 +9,7 @@ use AltDesign\Altimiser\Applying\SchemaApplier;
 use AltDesign\Altimiser\Applying\SchemaMerger;
 use AltDesign\Altimiser\Http\Controllers\ChangesController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /** A collection as far as this touches it: its inject. */
 function injecting(array $inject = []): object
@@ -17,7 +18,28 @@ function injecting(array $inject = []): object
     {
         public int $saves = 0;
 
+        /** @var array<int, object> */
+        public array $entries = [];
+
         public function __construct(public array $inject) {}
+
+        public function queryEntries(): object
+        {
+            return new class($this->entries)
+            {
+                public function __construct(private array $entries) {}
+
+                public function where(string $column, mixed $value): self
+                {
+                    return $this;
+                }
+
+                public function get(): Collection
+                {
+                    return collect($this->entries);
+                }
+            };
+        }
 
         public function handle(): string
         {
@@ -55,6 +77,11 @@ function article(array $data = [], ?object $collection = null): object
         public function get(string $key): mixed
         {
             return $this->data[$key] ?? null;
+        }
+
+        public function origin(): ?object
+        {
+            return $this->data['origin'] ?? null;
         }
 
         public function set(string $key, mixed $value): self
@@ -327,4 +354,36 @@ it('puts the markup back when the edit cannot be committed', function () {
 
     expect($result['status'])->toBe('failed')
         ->and($entry->schema)->toBe('{"@type":"NewsArticle"}');
+});
+
+it('leaves the collection\'s markup alone where the addition would break it on another page', function (array $other, string $status) {
+    $collection = injecting(['alt_seo_schema' => '{"@type":"NewsArticle"}']);
+    $entry = article([], $collection);
+    $collection->entries = [$entry, article($other, $collection)];
+
+    $renderer = Mockery::mock(MarkupRenderer::class);
+    $renderer->shouldReceive('render')->andReturnUsing(fn (string $markup, object $page): mixed => $page === $entry ? json_decode($markup) : null);
+    $content = Mockery::mock(ContentResolver::class);
+    $content->shouldReceive('find')->andReturn($entry);
+    $git = Mockery::mock(GitRepository::class);
+    $git->shouldReceive('enabled')->andReturn(false);
+
+    $result = (new SchemaApplier($content, new SchemaMerger, $renderer, new CollectionSchema, $git))
+        ->apply(completing(['headline' => '{{ strapline }}']), dryRun: false)->toArray();
+
+    expect($result['status'])->toBe($status)
+        ->and($collection->saves)->toBe($status === 'applied' ? 1 : 0);
+})->with([
+    'a page using it' => [[], 'skipped'],
+    'a page with markup of its own' => [['alt_seo_schema' => '{"@type":"Event"}'], 'applied'],
+]);
+
+it('leaves markup a translation takes from its original to a developer', function () {
+    $collection = injecting(['alt_seo_schema' => '{"@type":"NewsArticle"}']);
+    $entry = article(['origin' => article(['alt_seo_schema' => '{"@type":"NewsArticle"}'], $collection)], $collection);
+
+    $result = schemaApplier($entry)->apply(completing(['image' => 'a']), dryRun: false)->toArray();
+
+    expect($result['reason'])->toBe('markup_elsewhere')
+        ->and($collection->saves)->toBe(0);
 });

@@ -83,7 +83,7 @@ class Collections
 
         return match (true) {
             in_array($field->type(), ['text', 'integer', 'float'], true) => $handle,
-            $field->type() === 'date' => "{$handle} | format('Y-m-d')",
+            $field->type() === 'date' && $field->get('mode') !== 'range' => "{$handle} | format('Y-m-d')",
             $field->type() === 'assets' && $field->get('max_files') === 1 => "{$handle}:permalink",
             $field->type() === 'entries' && $field->get('max_items') === 1 => "{$handle}:title",
             $field->type() === 'users' && $field->get('max_items') === 1 => "{$handle}:name",

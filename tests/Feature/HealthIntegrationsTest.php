@@ -136,6 +136,7 @@ it('reports the entry fields markup can read a value from, and how to write each
         'feature_image' => new Field('feature_image', ['type' => 'assets', 'max_files' => 1, 'display' => 'Feature Image']),
         'gallery' => new Field('gallery', ['type' => 'assets', 'display' => 'Gallery']),
         'start_date' => new Field('start_date', ['type' => 'date', 'display' => 'Starts']),
+        'open_between' => new Field('open_between', ['type' => 'date', 'mode' => 'range']),
         'venue' => new Field('venue', ['type' => 'text', 'display' => 'Venue']),
         'seats' => new Field('seats', ['type' => 'integer', 'display' => 'Seats']),
         'writer' => new Field('writer', ['type' => 'entries', 'max_items' => 1, 'display' => 'Writer']),
