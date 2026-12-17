@@ -27,13 +27,16 @@ it('does not offer structured data when there is nowhere to write it', function 
     $checks = (new AdvertisedChecks(altSeoReporting(installed: true, schemaEnabled: false)))->all();
 
     expect($checks)->not->toContain('structured_data.missing')
+        ->and($checks)->not->toContain('rich_result.article')
         ->and($checks)->toContain('meta_description.too_short');
 });
 
 it('offers structured data once the schema field exists', function () {
     $checks = (new AdvertisedChecks(altSeoReporting(installed: true, schemaEnabled: true)))->all();
 
-    expect($checks)->toContain('structured_data.missing');
+    expect($checks)->toContain('structured_data.missing')
+        ->and($checks)->toContain('rich_result.article')
+        ->and($checks)->not->toContain('rich_result.breadcrumb');
 });
 
 it('withholds template checks when template patching is off', function () {
@@ -124,4 +127,30 @@ it('offers to link mentions, through the link applier', function () {
     expect($checks)->toContain('link.opportunity')
         ->and(app(LinkApplier::class)->supports('link.opportunity'))->toBeTrue()
         ->and(app(LinkApplier::class)->supports('title.too_long'))->toBeFalse();
+});
+
+it('reports the entry fields markup can read a value from, and how to write each one', function () {
+    $fields = [
+        'title' => new Field('title', ['type' => 'text', 'display' => 'Title']),
+        'alt_seo_meta_title' => new Field('alt_seo_meta_title', ['type' => 'text']),
+        'feature_image' => new Field('feature_image', ['type' => 'assets', 'max_files' => 1, 'display' => 'Feature Image']),
+        'gallery' => new Field('gallery', ['type' => 'assets', 'display' => 'Gallery']),
+        'start_date' => new Field('start_date', ['type' => 'date', 'display' => 'Starts']),
+        'open_between' => new Field('open_between', ['type' => 'date', 'mode' => 'range']),
+        'venue' => new Field('venue', ['type' => 'text', 'display' => 'Venue']),
+        'seats' => new Field('seats', ['type' => 'integer', 'display' => 'Seats']),
+        'writer' => new Field('writer', ['type' => 'entries', 'max_items' => 1, 'display' => 'Writer']),
+        'writers' => new Field('writers', ['type' => 'entries', 'display' => 'Writers']),
+        'editor' => new Field('editor', ['type' => 'users', 'max_items' => 1, 'display' => 'Editor']),
+        'content' => new Field('content', ['type' => 'bard', 'display' => 'Content']),
+    ];
+
+    expect((new Collections)->values($fields))->toBe([
+        ['variable' => 'feature_image:permalink', 'display' => 'Feature Image', 'type' => 'assets'],
+        ['variable' => "start_date | format('Y-m-d')", 'display' => 'Starts', 'type' => 'date'],
+        ['variable' => 'venue', 'display' => 'Venue', 'type' => 'text'],
+        ['variable' => 'seats', 'display' => 'Seats', 'type' => 'integer'],
+        ['variable' => 'writer:title', 'display' => 'Writer', 'type' => 'entries'],
+        ['variable' => 'editor:name', 'display' => 'Editor', 'type' => 'users'],
+    ]);
 });

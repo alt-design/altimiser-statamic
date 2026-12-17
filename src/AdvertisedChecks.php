@@ -24,6 +24,7 @@ class AdvertisedChecks
     {
         $checks = [
             ...config('altimiser.content_checks', []),
+            ...config('altimiser.markup_checks', []),
             ...config('altimiser.link_checks', []),
             ...config('altimiser.asset_checks', []),
         ];
@@ -42,7 +43,7 @@ class AdvertisedChecks
         // it. Altimiser would spend a model call per collection generating
         // markup and then refuse every one of them at the last moment.
         if (! $this->altSeo->schemaEnabled()) {
-            $checks = array_diff($checks, ['structured_data.missing']);
+            $checks = array_diff($checks, ['structured_data.missing', ...config('altimiser.markup_checks', [])]);
         }
 
         return array_values(array_unique($checks));
