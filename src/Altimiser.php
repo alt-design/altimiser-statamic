@@ -252,7 +252,8 @@ class Altimiser
         }
     }
 
-    private function siteUrl(): string
+    /** The address this site gives Altimiser, which has to match the one Altimiser has on record. */
+    public function siteUrl(): string
     {
         return rtrim(config('altimiser.site_url') ?: Site::default()->absoluteUrl(), '/');
     }
