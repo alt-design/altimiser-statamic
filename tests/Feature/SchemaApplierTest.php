@@ -7,6 +7,8 @@ use AltDesign\Altimiser\Applying\GitRepository;
 use AltDesign\Altimiser\Applying\MarkupRenderer;
 use AltDesign\Altimiser\Applying\SchemaApplier;
 use AltDesign\Altimiser\Applying\SchemaMerger;
+use AltDesign\Altimiser\Http\Controllers\ChangesController;
+use Illuminate\Http\Request;
 
 /** A collection as far as this touches it: its inject. */
 function injecting(array $inject = []): object
@@ -138,6 +140,23 @@ it('adds to the markup in the page\'s own field and reports the block before and
         ->and($result['location'])->toMatchArray(['type' => 'entry', 'id' => 'entry-1', 'field' => 'alt_seo_schema'])
         ->and($entry->data['alt_seo_schema'])->toBe($after)
         ->and($entry->saves)->toBe(1);
+});
+
+it('is reached by a change sent to the receiver', function () {
+    $entry = article(['alt_seo_schema' => '{"@type":"NewsArticle"}']);
+    app()->instance(SchemaApplier::class, schemaApplier($entry));
+
+    $response = app(ChangesController::class)(new Request(['changes' => [[
+        'id' => 'abc',
+        'check' => 'rich_result.article',
+        'url' => 'https://example.com/news/a',
+        'target' => ['selector' => 'script', 'attribute' => null, 'node' => ['type' => 'NewsArticle', 'id' => null], 'missing' => ['image']],
+        'current_value' => null,
+        'suggested_value' => '{"image":"https://example.com/a.jpg"}',
+    ]]]));
+
+    expect($response->getData(true)['results'][0]['status'])->toBe('applied')
+        ->and($entry->data['alt_seo_schema'])->toBe('{"@type":"NewsArticle","image":"https://example.com/a.jpg"}');
 });
 
 it('keeps the language a code field stores beside the markup', function () {
