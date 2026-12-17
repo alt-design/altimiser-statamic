@@ -9,6 +9,7 @@ use AltDesign\Altimiser\Applying\ChangeResult;
 use AltDesign\Altimiser\Applying\ContentApplier;
 use AltDesign\Altimiser\Applying\LinkApplier;
 use AltDesign\Altimiser\Applying\RobotsApplier;
+use AltDesign\Altimiser\Applying\SchemaApplier;
 use AltDesign\Altimiser\Applying\SocialImageApplier;
 use AltDesign\Altimiser\Applying\TemplateApplier;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,7 @@ class ChangesController
 
         $dispatcher = new ChangeDispatcher([
             app(ContentApplier::class),
+            app(SchemaApplier::class),
             app(LinkApplier::class),
             app(AssetApplier::class),
             app(SocialImageApplier::class),

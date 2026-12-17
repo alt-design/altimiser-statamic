@@ -6,6 +6,7 @@ use AltDesign\Altimiser\Applying\CollectionSchema;
 use Illuminate\Support\Str;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Site;
+use Statamic\Fields\Field;
 
 /**
  * The collections whose entries have pages, and whether structured data can
@@ -23,7 +24,7 @@ use Statamic\Facades\Site;
  */
 class Collections
 {
-    /** @return array<int, array{handle: string, title: string, route: string, loopable: bool, sections: array<int, string>, shares_schema: bool}> */
+    /** @return array<int, array{handle: string, title: string, route: string, loopable: bool, sections: array<int, string>, shares_schema: bool, values: array<int, array{variable: string, display: string, type: string}>}> */
     public function all(): array
     {
         $site = Site::default()->handle();
@@ -44,9 +45,50 @@ class Collections
                 'loopable' => $this->loopable($collection->handle()),
                 'sections' => $this->ownSections($sections, $collection->handle(), (string) $collection->route($site)),
                 'shares_schema' => app(CollectionSchema::class)->sharesSchema($collection->handle()),
+                'values' => $this->values($collection->entryBlueprints()->flatMap(fn ($blueprint): array => $blueprint->fields()->all()->all())->all()),
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * The fields structured data can take one value from, as the variable that
+     * renders each.
+     *
+     * An article's image differs on every page, so markup shared by a collection
+     * can only name it through the field holding it. Only fields rendering to a
+     * single plain value: a gallery or a page builder has none to give. Altimiser
+     * is told what the fields are called, never what is in them.
+     *
+     * @param  array<string, Field>  $fields
+     * @return array<int, array{variable: string, display: string, type: string}>
+     */
+    public function values(array $fields): array
+    {
+        return collect($fields)
+            ->reject(fn (Field $field): bool => in_array($field->handle(), ['title', 'slug'], true) || str_starts_with($field->handle(), 'alt_seo'))
+            ->map(fn (Field $field): array => [
+                'variable' => $this->variableFor($field),
+                'display' => (string) $field->display(),
+                'type' => $field->type(),
+            ])
+            ->filter(fn (array $value): bool => $value['variable'] !== null)
+            ->values()
+            ->all();
+    }
+
+    private function variableFor(Field $field): ?string
+    {
+        $handle = $field->handle();
+
+        return match (true) {
+            in_array($field->type(), ['text', 'integer', 'float'], true) => $handle,
+            $field->type() === 'date' => "{$handle} | format('Y-m-d')",
+            $field->type() === 'assets' && $field->get('max_files') === 1 => "{$handle}:permalink",
+            $field->type() === 'entries' && $field->get('max_items') === 1 => "{$handle}:title",
+            $field->type() === 'users' && $field->get('max_items') === 1 => "{$handle}:name",
+            default => null,
+        };
     }
 
     /**

@@ -157,6 +157,22 @@ return [
     ],
 
     /*
+     * Structured data a page already has, short of what Google recommends. The
+     * missing properties are added to the block in the entry's field, or in the
+     * collection's inject where the page takes it from there, and everything
+     * else in it stays as it was. Markup a template builds is left to the agent.
+     */
+    'markup_checks' => [
+        'rich_result.article',
+        'rich_result.event',
+        'rich_result.job_posting',
+        'rich_result.video',
+        'rich_result.product',
+        'rich_result.organisation',
+        'rich_result.local_business',
+    ],
+
+    /*
      * Links written into a page's own words. The first mention of another
      * page's name in the entry's prose becomes a link to it, adding no words,
      * and a mention that already links somewhere else is left alone.
