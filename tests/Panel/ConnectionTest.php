@@ -387,9 +387,22 @@ it('refuses to start connecting when the control panel is not on the site origin
 
     $this->get(cp_route('altimiser.connect'))
         ->assertRedirect(cp_route('altimiser.index'))
-        ->assertSessionHas('error', fn (string $message) => str_contains($message, 'same address as the site'))
+        ->assertSessionHas('error', fn (string $message) => str_contains($message, 'https://example.com'))
         ->assertSessionMissing(ConnectController::STATE_KEY);
 });
+
+it('reloads the page with the reason when the button is followed by Inertia and connecting is refused', function (Closure $arrange, string $reason) {
+    $this->actingAs(editor());
+    $arrange();
+
+    $this->get(cp_route('altimiser.connect'), ['X-Inertia' => 'true'])
+        ->assertStatus(409)
+        ->assertHeader('X-Inertia-Location', cp_route('altimiser.index'))
+        ->assertSessionHas('error', fn (string $message) => str_contains($message, $reason));
+})->with([
+    'control panel on another address' => [fn () => url()->forceRootUrl('https://cp.example.com'), 'https://example.com'],
+    'Altimiser not configured' => [fn () => config(['altimiser.url' => null]), 'not configured'],
+]);
 
 it('compares scheme and port as well as host, treating default ports as equal', function () {
     $altimiser = app(Altimiser::class);
